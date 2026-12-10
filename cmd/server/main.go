@@ -35,7 +35,12 @@ func main() {
 	authHandler := handlers.NewAuthHandler(authService, cfg)
 	r := routes.SetupRouter(authHandler)
 
-	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatal(err)
+	port := cfg.Port
+	if port == "" {
+		port = "8080"
+	}
+
+	if err := r.Run(":" + port); err != nil {
+		log.Fatal("server failed: ", err)
 	}
 }
