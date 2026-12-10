@@ -1,41 +1,42 @@
 package main
 
 import (
+	"log"
+
 	"RouteVaire/internal/config"
 	"RouteVaire/internal/database"
 	"RouteVaire/internal/handlers"
+	"RouteVaire/internal/models"
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/routes"
 	"RouteVaire/internal/services"
-	"log"
+
+	"github.com/gin-gonic/gin"
 )
 
 func main() {
-	cfg, err := config.Load()
-	if err != nil {
-		log.Fatal(err)
-	}
+	cfg := config.Load()
 
-	db, err := database.ConnectPostgres(cfg.DatabaseURL)
+	db, err := database.Connect(cfg.DatabaseURL)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("database connection failed: ", err)
+	}
+	log.Println("database connected")
+
+	err = db.AutoMigrate(&models.User{}, &models.RefreshToken{})
+	if err != nil {
+		log.Fatal("migration failed: ", err)
 	}
 
 	userRepo := repository.NewUserRepository(db)
 	tokenRepo := repository.NewTokenRepository(db)
+	authService := services.NewAuthService(userRepo, tokenRepo, cfg.JWTSecret)
+	authHandler := handlers.NewAuthHandler(authService)
 
-	authService := services.NewAuthService(db, userRepo, tokenRepo, services.AuthConfig{
-		AccessSecret:  cfg.JWTAccessSecret,
-		RefreshSecret: cfg.JWTRefreshSecret,
-		Issuer:        cfg.JWTIssuer,
-		AccessTTL:     cfg.JWTAccessTTL,
-		RefreshTTL:    cfg.JWTRefreshTTL,
-	})
+	r := gin.Default()
+	routes.Setup(r, authHandler, cfg.JWTSecret)
 
-	authHandler := handlers.NewAuthHandler(authService, cfg)
-	r := routes.SetupRouter(authHandler)
-
-	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatal(err)
+	if err := r.Run(":8080"); err != nil {
+		log.Fatal("server failed: ", err)
 	}
 }

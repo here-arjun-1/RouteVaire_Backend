@@ -2,7 +2,6 @@ package repository
 
 import (
 	"RouteVaire/internal/models"
-	"context"
 
 	"gorm.io/gorm"
 )
@@ -15,13 +14,16 @@ func NewTokenRepository(db *gorm.DB) *TokenRepository {
 	return &TokenRepository{db: db}
 }
 
-func (r *TokenRepository) WithTx(tx *gorm.DB) *TokenRepository {
-	if tx == nil {
-		return r
-	}
-	return &TokenRepository{db: tx}
+func (r *TokenRepository) Create(token *models.RefreshToken) error {
+	return r.db.Create(token).Error
 }
 
-func (r *TokenRepository) Create(ctx context.Context, refreshToken *models.RefreshToken) error {
-	return r.db.WithContext(ctx).Create(refreshToken).Error
+func (r *TokenRepository) FindValidByHash(hash string) (*models.RefreshToken, error) {
+	var token models.RefreshToken
+	err := r.db.Where("token_hash = ? AND revoked = ?", hash, false).First(&token).Error
+	return &token, err
+}
+
+func (r *TokenRepository) Revoke(id uint) error {
+	return r.db.Model(&models.RefreshToken{}).Where("id = ?", id).Update("revoked", true).Error
 }
