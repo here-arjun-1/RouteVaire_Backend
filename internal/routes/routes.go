@@ -12,7 +12,12 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string) {
 
 	auth := r.Group("/api/v1/auth")
 	auth.POST("/register", authHandler.Register)
+	auth.POST("/verify-email", authHandler.VerifyEmail)
+	auth.POST("/resend-otp", authHandler.ResendOTP)
 	auth.POST("/login", authHandler.Login)
+	auth.POST("/forgot-password", authHandler.ForgotPassword)
+	auth.POST("/verify-reset-otp", authHandler.VerifyResetOTP)
+	auth.POST("/reset-password", authHandler.ResetPassword)
 	auth.POST("/refresh", authHandler.Refresh)
 	auth.POST("/logout", authHandler.Logout)
 
