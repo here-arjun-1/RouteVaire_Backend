@@ -20,7 +20,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client) *gin.Engine {
 
 	m := mailer.New(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPFrom)
 
-	authService := services.NewAuthService(userRepo, tokenRepo, otpRepo, m, cfg.JWTSecret)
+	authService := services.NewAuthService(db, userRepo, tokenRepo, otpRepo, m, cfg.JWTSecret)
 
 	authHandler := handlers.NewAuthHandler(authService)
 
