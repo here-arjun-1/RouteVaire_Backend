@@ -4,12 +4,14 @@ import (
 	"RouteVaire/internal/handlers"
 	"RouteVaire/internal/middleware"
 	"RouteVaire/internal/repository"
+	"RouteVaire/internal/validation"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
 
 func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository) {
+	validation.MustRegister()
 	r.GET("/health", handlers.Health)
 
 	auth := r.Group("/api/v1/auth", middleware.AuthRateLimit(rdb))
