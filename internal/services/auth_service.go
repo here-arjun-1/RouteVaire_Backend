@@ -234,7 +234,7 @@ func (s *AuthService) checkOTP(ctx context.Context, purpose string, email string
 }
 
 func (s *AuthService) generateTokens(user *models.User) (*dto.AuthResponse, error) {
-	accessToken, err := security.GenerateAccessToken(s.jwtSecret, user.ID)
+	accessToken, err := security.GenerateAccessToken(s.jwtSecret, user.ID, user.PasswordVersion)
 	if err != nil {
 		return nil, err
 	}

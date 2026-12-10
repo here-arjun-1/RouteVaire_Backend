@@ -3,12 +3,13 @@ package routes
 import (
 	"RouteVaire/internal/handlers"
 	"RouteVaire/internal/middleware"
+	"RouteVaire/internal/repository"
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
 
-func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string, rdb *redis.Client) {
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository) {
 	r.GET("/health", handlers.Health)
 
 	auth := r.Group("/api/v1/auth", middleware.AuthRateLimit(rdb))
@@ -22,6 +23,6 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string, r
 	auth.POST("/refresh", authHandler.Refresh)
 	auth.POST("/logout", authHandler.Logout)
 
-	protected := r.Group("/api/v1", middleware.JWTAuth(jwtSecret))
+	protected := r.Group("/api/v1", middleware.JWTAuth(jwtSecret, userRepo))
 	protected.GET("/me", authHandler.Me)
 }

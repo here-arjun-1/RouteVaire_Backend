@@ -25,6 +25,6 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client) *gin.Engine {
 	authHandler := handlers.NewAuthHandler(authService)
 
 	r := gin.Default()
-	routes.Setup(r, authHandler, cfg.JWTSecret, rdb)
+	routes.Setup(r, authHandler, cfg.JWTSecret, rdb, userRepo)
 	return r
 }

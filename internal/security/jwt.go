@@ -10,13 +10,15 @@ import (
 )
 
 type Claims struct {
-	UserID uint `json:"user_id"`
+	UserID          uint `json:"user_id"`
+	PasswordVersion uint `json:"password_version"`
 	jwt.RegisteredClaims
 }
 
-func GenerateAccessToken(secret string, userID uint) (string, error) {
+func GenerateAccessToken(secret string, userID uint, passwordVersion uint) (string, error) {
 	claims := Claims{
-		UserID: userID,
+		UserID:          userID,
+		PasswordVersion: passwordVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(15 * time.Minute)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
