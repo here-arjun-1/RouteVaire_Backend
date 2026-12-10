@@ -5,12 +5,13 @@ import (
 	"RouteVaire/internal/middleware"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
-func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string) {
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string, rdb *redis.Client) {
 	r.GET("/health", handlers.Health)
 
-	auth := r.Group("/api/v1/auth")
+	auth := r.Group("/api/v1/auth", middleware.AuthRateLimit(rdb))
 	auth.POST("/register", authHandler.Register)
 	auth.POST("/verify-email", authHandler.VerifyEmail)
 	auth.POST("/resend-otp", authHandler.ResendOTP)
