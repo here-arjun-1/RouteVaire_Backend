@@ -35,7 +35,7 @@ func NewAuthService(db *gorm.DB, users *repository.UserRepository, tokens *repos
 func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) error {
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 
-	existing, err := s.users.FindByEmail(email)
+	existing, err := s.users.FindByEmail(ctx, email)
 	if err == nil {
 		if existing.IsVerified {
 			return apperror.ErrEmailExists
@@ -52,7 +52,7 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) err
 	}
 
 	user := models.User{Email: email, PasswordHash: hash}
-	if err := s.users.Create(&user); err != nil {
+	if err := s.users.Create(ctx, &user); err != nil {
 		return err
 	}
 	return s.sendOTP(ctx, "verify", email)
@@ -67,14 +67,14 @@ func (s *AuthService) VerifyEmail(ctx context.Context, req dto.VerifyOTPRequest)
 
 	var res *dto.AuthResponse
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		user, err := s.users.WithTx(tx).FindByEmail(email)
+		user, err := s.users.WithTx(tx).FindByEmail(ctx, email)
 		if err != nil {
 			return apperror.ErrInvalidOTP
 		}
-		if err := s.users.WithTx(tx).MarkVerified(user.ID); err != nil {
+		if err := s.users.WithTx(tx).MarkVerified(ctx, user.ID); err != nil {
 			return err
 		}
-		res, err = s.generateTokens(s.tokens.WithTx(tx), user)
+		res, err = s.generateTokens(ctx, s.tokens.WithTx(tx), user)
 		return err
 	})
 	if err != nil {
@@ -86,7 +86,7 @@ func (s *AuthService) VerifyEmail(ctx context.Context, req dto.VerifyOTPRequest)
 func (s *AuthService) ResendOTP(ctx context.Context, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 
-	user, err := s.users.FindByEmail(email)
+	user, err := s.users.FindByEmail(ctx, email)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
 	}
@@ -99,8 +99,8 @@ func (s *AuthService) ResendOTP(ctx context.Context, email string) error {
 	return s.sendOTP(ctx, "verify", email)
 }
 
-func (s *AuthService) Login(req dto.LoginRequest) (*dto.AuthResponse, error) {
-	user, err := s.users.FindByEmail(strings.ToLower(strings.TrimSpace(req.Email)))
+func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthResponse, error) {
+	user, err := s.users.FindByEmail(ctx, strings.ToLower(strings.TrimSpace(req.Email)))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, apperror.ErrInvalidCredentials
 	}
@@ -113,13 +113,13 @@ func (s *AuthService) Login(req dto.LoginRequest) (*dto.AuthResponse, error) {
 	if !user.IsVerified {
 		return nil, apperror.ErrEmailNotVerified
 	}
-	return s.generateTokens(s.tokens, user)
+	return s.generateTokens(ctx, s.tokens, user)
 }
 
 func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 
-	user, err := s.users.FindByEmail(email)
+	user, err := s.users.FindByEmail(ctx, email)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil
 	}
@@ -139,7 +139,7 @@ func (s *AuthService) VerifyResetOTP(ctx context.Context, req dto.VerifyOTPReque
 		return "", err
 	}
 
-	user, err := s.users.FindByEmail(email)
+	user, err := s.users.FindByEmail(ctx, email)
 	if err != nil {
 		return "", apperror.ErrInvalidOTP
 	}
@@ -170,10 +170,10 @@ func (s *AuthService) ResetPassword(ctx context.Context, req dto.ResetPasswordRe
 		return err
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := s.users.WithTx(tx).UpdatePassword(userID, hash); err != nil {
+		if err := s.users.WithTx(tx).UpdatePassword(ctx, userID, hash); err != nil {
 			return err
 		}
-		return s.tokens.WithTx(tx).RevokeAllForUser(userID)
+		return s.tokens.WithTx(tx).RevokeAllForUser(ctx, userID)
 	})
 	if err != nil {
 		return err
@@ -181,13 +181,13 @@ func (s *AuthService) ResetPassword(ctx context.Context, req dto.ResetPasswordRe
 	return s.otps.DeleteResetToken(ctx, tokenHash)
 }
 
-func (s *AuthService) Refresh(refreshToken string) (*dto.AuthResponse, error) {
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (*dto.AuthResponse, error) {
 	var res *dto.AuthResponse
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		txTokens := s.tokens.WithTx(tx)
 		txUsers := s.users.WithTx(tx)
 
-		token, err := txTokens.FindValidByHashForUpdate(security.HashToken(refreshToken))
+		token, err := txTokens.FindValidByHashForUpdate(ctx, security.HashToken(refreshToken))
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return apperror.ErrInvalidToken
 		}
@@ -198,18 +198,18 @@ func (s *AuthService) Refresh(refreshToken string) (*dto.AuthResponse, error) {
 			return apperror.ErrInvalidToken
 		}
 
-		if err := txTokens.Revoke(token.ID); err != nil {
+		if err := txTokens.Revoke(ctx, token.ID); err != nil {
 			return err
 		}
 
-		user, err := txUsers.FindByID(token.UserID)
+		user, err := txUsers.FindByID(ctx, token.UserID)
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return apperror.ErrInvalidToken
 		}
 		if err != nil {
 			return err
 		}
-		res, err = s.generateTokens(txTokens, user)
+		res, err = s.generateTokens(ctx, txTokens, user)
 		return err
 	})
 	if err != nil {
@@ -218,19 +218,19 @@ func (s *AuthService) Refresh(refreshToken string) (*dto.AuthResponse, error) {
 	return res, nil
 }
 
-func (s *AuthService) Logout(refreshToken string) error {
-	token, err := s.tokens.FindValidByHash(security.HashToken(refreshToken))
+func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
+	token, err := s.tokens.FindValidByHash(ctx, security.HashToken(refreshToken))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return apperror.ErrInvalidToken
 	}
 	if err != nil {
 		return err
 	}
-	return s.tokens.Revoke(token.ID)
+	return s.tokens.Revoke(ctx, token.ID)
 }
 
-func (s *AuthService) GetUser(id uint) (*models.User, error) {
-	return s.users.FindByID(id)
+func (s *AuthService) GetUser(ctx context.Context, id uint) (*models.User, error) {
+	return s.users.FindByID(ctx, id)
 }
 
 func (s *AuthService) sendOTP(ctx context.Context, purpose string, email string) error {
@@ -274,7 +274,7 @@ func (s *AuthService) checkOTP(ctx context.Context, purpose string, email string
 	return s.otps.Delete(ctx, purpose, email)
 }
 
-func (s *AuthService) generateTokens(tokens *repository.TokenRepository, user *models.User) (*dto.AuthResponse, error) {
+func (s *AuthService) generateTokens(ctx context.Context, tokens *repository.TokenRepository, user *models.User) (*dto.AuthResponse, error) {
 	accessToken, err := security.GenerateAccessToken(s.jwtSecret, user.ID, user.PasswordVersion)
 	if err != nil {
 		return nil, err
@@ -285,7 +285,7 @@ func (s *AuthService) generateTokens(tokens *repository.TokenRepository, user *m
 		return nil, err
 	}
 
-	err = tokens.Create(&models.RefreshToken{
+	err = tokens.Create(ctx, &models.RefreshToken{
 		UserID:    user.ID,
 		TokenHash: security.HashToken(refreshToken),
 		ExpiresAt: time.Now().Add(7 * 24 * time.Hour),
