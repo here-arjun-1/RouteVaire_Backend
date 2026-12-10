@@ -21,9 +21,15 @@ func main() {
 		log.Fatal("migration failed: ", err)
 	}
 
-	r := app.New(cfg, db)
+	rdb, err := database.ConnectRedis(cfg.RedisAddr)
+	if err != nil {
+		log.Fatal("redis connection failed: ", err)
+	}
+	log.Println("redis connected")
 
-	if err := r.Run(":" + cfg.Port); err != nil {
+	r := app.New(cfg, db, rdb)
+
+	if err := r.Run(":8080"); err != nil {
 		log.Fatal("server failed: ", err)
 	}
 }

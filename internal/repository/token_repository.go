@@ -27,3 +27,7 @@ func (r *TokenRepository) FindValidByHash(hash string) (*models.RefreshToken, er
 func (r *TokenRepository) Revoke(id uint) error {
 	return r.db.Model(&models.RefreshToken{}).Where("id = ?", id).Update("revoked", true).Error
 }
+
+func (r *TokenRepository) RevokeAllForUser(userID uint) error {
+	return r.db.Model(&models.RefreshToken{}).Where("user_id = ?", userID).Update("revoked", true).Error
+}

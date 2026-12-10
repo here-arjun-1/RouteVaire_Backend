@@ -1,60 +1,181 @@
 package services
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"time"
 
 	"RouteVaire/internal/dto"
+	"RouteVaire/internal/mailer"
 	"RouteVaire/internal/models"
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/security"
 	"RouteVaire/pkg/apperror"
+
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 )
 
 type AuthService struct {
 	users     *repository.UserRepository
 	tokens    *repository.TokenRepository
+	otps      *repository.OTPRepository
+	mailer    *mailer.Mailer
 	jwtSecret string
 }
 
-func NewAuthService(users *repository.UserRepository, tokens *repository.TokenRepository, jwtSecret string) *AuthService {
-	return &AuthService{users: users, tokens: tokens, jwtSecret: jwtSecret}
+func NewAuthService(users *repository.UserRepository, tokens *repository.TokenRepository, otps *repository.OTPRepository, mailer *mailer.Mailer, jwtSecret string) *AuthService {
+	return &AuthService{users: users, tokens: tokens, otps: otps, mailer: mailer, jwtSecret: jwtSecret}
 }
 
-func (s *AuthService) Register(req dto.RegisterRequest) (*dto.AuthResponse, error) {
-	if _, err := s.users.FindByEmail(req.Email); err == nil {
-		return nil, apperror.ErrEmailExists
+func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) error {
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	existing, err := s.users.FindByEmail(email)
+	if err == nil {
+		if existing.IsVerified {
+			return apperror.ErrEmailExists
+		}
+		return s.sendOTP(ctx, "verify", email)
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
 	}
 
 	hash, err := security.HashPassword(req.Password)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
-	user := models.User{
-		Name:         req.Name,
-		Email:        req.Email,
-		PasswordHash: hash,
-	}
+	user := models.User{Email: email, PasswordHash: hash}
 	if err := s.users.Create(&user); err != nil {
-		return nil, err
+		return err
 	}
-	return s.generateTokens(&user)
+	return s.sendOTP(ctx, "verify", email)
 }
 
-func (s *AuthService) Login(req dto.LoginRequest) (*dto.AuthResponse, error) {
-	user, err := s.users.FindByEmail(req.Email)
-	if err != nil {
-		return nil, apperror.ErrInvalidCredentials
+func (s *AuthService) VerifyEmail(ctx context.Context, req dto.VerifyOTPRequest) (*dto.AuthResponse, error) {
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	if err := s.checkOTP(ctx, "verify", email, req.OTP); err != nil {
+		return nil, err
 	}
-	if !security.CheckPassword(user.PasswordHash, req.Password) {
-		return nil, apperror.ErrInvalidCredentials
+
+	user, err := s.users.FindByEmail(email)
+	if err != nil {
+		return nil, apperror.ErrInvalidOTP
+	}
+	if err := s.users.MarkVerified(user.ID); err != nil {
+		return nil, err
 	}
 	return s.generateTokens(user)
 }
 
+func (s *AuthService) ResendOTP(ctx context.Context, email string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+
+	user, err := s.users.FindByEmail(email)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if user.IsVerified {
+		return nil
+	}
+	return s.sendOTP(ctx, "verify", email)
+}
+
+func (s *AuthService) Login(req dto.LoginRequest) (*dto.AuthResponse, error) {
+	user, err := s.users.FindByEmail(strings.ToLower(strings.TrimSpace(req.Email)))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperror.ErrInvalidCredentials
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !security.CheckPassword(user.PasswordHash, req.Password) {
+		return nil, apperror.ErrInvalidCredentials
+	}
+	if !user.IsVerified {
+		return nil, apperror.ErrEmailNotVerified
+	}
+	return s.generateTokens(user)
+}
+
+func (s *AuthService) ForgotPassword(ctx context.Context, email string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+
+	user, err := s.users.FindByEmail(email)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !user.IsVerified {
+		return nil
+	}
+	return s.sendOTP(ctx, "reset", email)
+}
+
+func (s *AuthService) VerifyResetOTP(ctx context.Context, req dto.VerifyOTPRequest) (string, error) {
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+
+	if err := s.checkOTP(ctx, "reset", email, req.OTP); err != nil {
+		return "", err
+	}
+
+	user, err := s.users.FindByEmail(email)
+	if err != nil {
+		return "", apperror.ErrInvalidOTP
+	}
+
+	resetToken, err := security.GenerateRefreshToken()
+	if err != nil {
+		return "", err
+	}
+	if err := s.otps.SaveResetToken(ctx, security.HashToken(resetToken), user.ID); err != nil {
+		return "", err
+	}
+	return resetToken, nil
+}
+
+func (s *AuthService) ResetPassword(ctx context.Context, req dto.ResetPasswordRequest) error {
+	tokenHash := security.HashToken(req.ResetToken)
+
+	userID, err := s.otps.GetResetToken(ctx, tokenHash)
+	if errors.Is(err, redis.Nil) {
+		return apperror.ErrInvalidToken
+	}
+	if err != nil {
+		return err
+	}
+
+	hash, err := security.HashPassword(req.NewPassword)
+	if err != nil {
+		return err
+	}
+	if err := s.users.UpdatePassword(userID, hash); err != nil {
+		return err
+	}
+	if err := s.tokens.RevokeAllForUser(userID); err != nil {
+		return err
+	}
+	return s.otps.DeleteResetToken(ctx, tokenHash)
+}
+
 func (s *AuthService) Refresh(refreshToken string) (*dto.AuthResponse, error) {
 	token, err := s.tokens.FindValidByHash(security.HashToken(refreshToken))
-	if err != nil || time.Now().After(token.ExpiresAt) {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperror.ErrInvalidToken
+	}
+	if err != nil {
+		return nil, err
+	}
+	if time.Now().After(token.ExpiresAt) {
 		return nil, apperror.ErrInvalidToken
 	}
 
@@ -63,22 +184,53 @@ func (s *AuthService) Refresh(refreshToken string) (*dto.AuthResponse, error) {
 	}
 
 	user, err := s.users.FindByID(token.UserID)
-	if err != nil {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, apperror.ErrInvalidToken
+	}
+	if err != nil {
+		return nil, err
 	}
 	return s.generateTokens(user)
 }
 
 func (s *AuthService) Logout(refreshToken string) error {
 	token, err := s.tokens.FindValidByHash(security.HashToken(refreshToken))
-	if err != nil {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return apperror.ErrInvalidToken
+	}
+	if err != nil {
+		return err
 	}
 	return s.tokens.Revoke(token.ID)
 }
 
 func (s *AuthService) GetUser(id uint) (*models.User, error) {
 	return s.users.FindByID(id)
+}
+
+func (s *AuthService) sendOTP(ctx context.Context, purpose string, email string) error {
+	otp, err := security.GenerateOTP()
+	if err != nil {
+		return err
+	}
+	if err := s.otps.Save(ctx, purpose, email, security.HashToken(otp)); err != nil {
+		return err
+	}
+	return s.mailer.SendOTP(email, otp)
+}
+
+func (s *AuthService) checkOTP(ctx context.Context, purpose string, email string, otp string) error {
+	savedHash, err := s.otps.Get(ctx, purpose, email)
+	if errors.Is(err, redis.Nil) {
+		return apperror.ErrInvalidOTP
+	}
+	if err != nil {
+		return err
+	}
+	if savedHash != security.HashToken(otp) {
+		return apperror.ErrInvalidOTP
+	}
+	return s.otps.Delete(ctx, purpose, email)
 }
 
 func (s *AuthService) generateTokens(user *models.User) (*dto.AuthResponse, error) {

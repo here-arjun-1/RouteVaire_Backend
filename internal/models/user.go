@@ -4,7 +4,8 @@ import "gorm.io/gorm"
 
 type User struct {
 	gorm.Model
-	Name         string `gorm:"not null"`
+	Name         string
 	Email        string `gorm:"uniqueIndex;not null"`
 	PasswordHash string `gorm:"not null" json:"-"`
+	IsVerified   bool   `gorm:"default:false"`
 }
