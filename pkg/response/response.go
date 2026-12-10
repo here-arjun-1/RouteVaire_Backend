@@ -1,28 +1,11 @@
 package response
 
-import (
-	"RouteVaire/pkg/apperror"
-	"net/http"
+import "github.com/gin-gonic/gin"
 
-	"github.com/gin-gonic/gin"
-)
-
-type body struct {
-	Success bool   `json:"success"`
-	Data    any    `json:"data,omitempty"`
-	Error   string `json:"error,omitempty"`
+func Success(c *gin.Context, status int, data any) {
+	c.JSON(status, gin.H{"success": true, "data": data})
 }
 
-func Created(c *gin.Context, data any) {
-	c.JSON(http.StatusCreated, body{
-		Success: true,
-		Data:    data,
-	})
-}
-
-func Error(c *gin.Context, err *apperror.AppError) {
-	c.JSON(err.Code, body{
-		Success: false,
-		Error:   err.Message,
-	})
+func Error(c *gin.Context, status int, message string) {
+	c.JSON(status, gin.H{"success": false, "error": message})
 }

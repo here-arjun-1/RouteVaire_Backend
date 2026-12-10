@@ -1,41 +1,29 @@
 package main
 
 import (
+	"log"
+
+	"RouteVaire/internal/app"
 	"RouteVaire/internal/config"
 	"RouteVaire/internal/database"
-	"RouteVaire/internal/handlers"
-	"RouteVaire/internal/repository"
-	"RouteVaire/internal/routes"
-	"RouteVaire/internal/services"
-	"log"
 )
 
 func main() {
-	cfg, err := config.Load()
+	cfg := config.Load()
+
+	db, err := database.Connect(cfg.DatabaseURL)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal("database connection failed: ", err)
+	}
+	log.Println("database connected")
+
+	if err := database.Migrate(db); err != nil {
+		log.Fatal("migration failed: ", err)
 	}
 
-	db, err := database.ConnectPostgres(cfg.DatabaseURL)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	userRepo := repository.NewUserRepository(db)
-	tokenRepo := repository.NewTokenRepository(db)
-
-	authService := services.NewAuthService(db, userRepo, tokenRepo, services.AuthConfig{
-		AccessSecret:  cfg.JWTAccessSecret,
-		RefreshSecret: cfg.JWTRefreshSecret,
-		Issuer:        cfg.JWTIssuer,
-		AccessTTL:     cfg.JWTAccessTTL,
-		RefreshTTL:    cfg.JWTRefreshTTL,
-	})
-
-	authHandler := handlers.NewAuthHandler(authService, cfg)
-	r := routes.SetupRouter(authHandler)
+	r := app.New(cfg, db)
 
 	if err := r.Run(":" + cfg.Port); err != nil {
-		log.Fatal(err)
+		log.Fatal("server failed: ", err)
 	}
 }

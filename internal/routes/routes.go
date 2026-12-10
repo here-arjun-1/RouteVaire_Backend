@@ -2,25 +2,20 @@ package routes
 
 import (
 	"RouteVaire/internal/handlers"
-	"net/http"
+	"RouteVaire/internal/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
-func SetupRouter(authHandler *handlers.AuthHandler) *gin.Engine {
-	r := gin.Default()
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string) {
+	r.GET("/health", handlers.Health)
 
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"status":  "healthy",
-			"message": "Server is running",
-		})
-	})
+	auth := r.Group("/api/v1/auth")
+	auth.POST("/register", authHandler.Register)
+	auth.POST("/login", authHandler.Login)
+	auth.POST("/refresh", authHandler.Refresh)
+	auth.POST("/logout", authHandler.Logout)
 
-	auth := r.Group("/auth")
-	{
-		auth.POST("/signup", authHandler.SignUp)
-	}
-
-	return r
+	protected := r.Group("/api/v1", middleware.JWTAuth(jwtSecret))
+	protected.GET("/me", authHandler.Me)
 }

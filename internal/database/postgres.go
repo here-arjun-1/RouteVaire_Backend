@@ -7,15 +7,10 @@ import (
 	"gorm.io/gorm"
 )
 
-func ConnectPostgres(dsn string) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
-		return nil, err
-	}
+func Connect(dsn string) (*gorm.DB, error) {
+	return gorm.Open(postgres.Open(dsn), &gorm.Config{})
+}
 
-	if err := db.AutoMigrate(&models.User{}, &models.RefreshToken{}); err != nil {
-		return nil, err
-	}
-
-	return db, nil
+func Migrate(db *gorm.DB) error {
+	return db.AutoMigrate(&models.User{}, &models.RefreshToken{})
 }
