@@ -1,35 +1,41 @@
 package main
 
 import (
-	"log"
-	"net/http"
-
 	"RouteVaire/internal/config"
 	"RouteVaire/internal/database"
-
-	"github.com/gin-gonic/gin"
+	"RouteVaire/internal/handlers"
+	"RouteVaire/internal/repository"
+	"RouteVaire/internal/routes"
+	"RouteVaire/internal/services"
+	"log"
 )
 
 func main() {
-	cfg := config.Load()
-
-	db, err := database.Connect(cfg.DatabaseURL)
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal("database connection failed: ", err)
+		log.Fatal(err)
 	}
-	log.Println("database connected")
-	_ = db
 
-	r := gin.Default()
+	db, err := database.ConnectPostgres(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	r.GET("/health", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{
-			"status":  "healthy",
-			"message": "Server is running",
-		})
+	userRepo := repository.NewUserRepository(db)
+	tokenRepo := repository.NewTokenRepository(db)
+
+	authService := services.NewAuthService(db, userRepo, tokenRepo, services.AuthConfig{
+		AccessSecret:  cfg.JWTAccessSecret,
+		RefreshSecret: cfg.JWTRefreshSecret,
+		Issuer:        cfg.JWTIssuer,
+		AccessTTL:     cfg.JWTAccessTTL,
+		RefreshTTL:    cfg.JWTRefreshTTL,
 	})
 
-	if err := r.Run(":8080"); err != nil {
-		log.Fatal("server failed: ", err)
+	authHandler := handlers.NewAuthHandler(authService, cfg)
+	r := routes.SetupRouter(authHandler)
+
+	if err := r.Run(":" + cfg.Port); err != nil {
+		log.Fatal(err)
 	}
 }
