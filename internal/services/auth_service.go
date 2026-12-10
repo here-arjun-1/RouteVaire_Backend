@@ -17,6 +17,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const maxOTPAttempts int64 = 5
+
 type AuthService struct {
 	db        *gorm.DB
 	users     *repository.UserRepository
@@ -232,6 +234,14 @@ func (s *AuthService) GetUser(id uint) (*models.User, error) {
 }
 
 func (s *AuthService) sendOTP(ctx context.Context, purpose string, email string) error {
+	onCooldown, err := s.otps.IsOnCooldown(ctx, purpose, email)
+	if err != nil {
+		return err
+	}
+	if onCooldown {
+		return apperror.ErrOTPCooldown
+	}
+
 	otp, err := security.GenerateOTP()
 	if err != nil {
 		return err
@@ -251,6 +261,14 @@ func (s *AuthService) checkOTP(ctx context.Context, purpose string, email string
 		return err
 	}
 	if savedHash != security.HashToken(otp) {
+		attempts, err := s.otps.IncrementAttempts(ctx, purpose, email)
+		if err != nil {
+			return err
+		}
+		if attempts >= maxOTPAttempts {
+			_ = s.otps.Delete(ctx, purpose, email)
+			return apperror.ErrOTPMaxAttempts
+		}
 		return apperror.ErrInvalidOTP
 	}
 	return s.otps.Delete(ctx, purpose, email)
