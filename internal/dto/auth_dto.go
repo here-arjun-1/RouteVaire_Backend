@@ -2,7 +2,7 @@ package dto
 
 type RegisterRequest struct {
 	Email    string `json:"email" binding:"required,email,max=254,email_regex"`
-	Password string `json:"password" binding:"required,min=8,max=72,strong_password"`
+	Password string `json:"password" binding:"required,strong_password"`
 }
 
 type LoginRequest struct {
@@ -25,7 +25,7 @@ type VerifyOTPRequest struct {
 
 type ResetPasswordRequest struct {
 	ResetToken      string `json:"reset_token" binding:"required,hex_token"`
-	NewPassword     string `json:"new_password" binding:"required,min=8,max=72,strong_password"`
+	NewPassword     string `json:"new_password" binding:"required,strong_password"`
 	ConfirmPassword string `json:"confirm_password" binding:"required,eqfield=NewPassword"`
 }
 
