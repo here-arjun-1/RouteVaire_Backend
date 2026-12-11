@@ -7,6 +7,12 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+const (
+	otpTTL         = 10 * time.Minute
+	otpCooldownTTL = 60 * time.Second
+	resetTokenTTL  = 10 * time.Minute
+)
+
 type OTPRepository struct {
 	rdb *redis.Client
 }
@@ -15,20 +21,56 @@ func NewOTPRepository(rdb *redis.Client) *OTPRepository {
 	return &OTPRepository{rdb: rdb}
 }
 
+func otpKey(purpose, email string) string {
+	return "otp:" + purpose + ":" + email
+}
+
+func otpAttemptsKey(purpose, email string) string {
+	return "otp_attempts:" + purpose + ":" + email
+}
+
+func otpCooldownKey(purpose, email string) string {
+	return "otp_cooldown:" + purpose + ":" + email
+}
+
 func (r *OTPRepository) Save(ctx context.Context, purpose string, email string, otpHash string) error {
-	return r.rdb.Set(ctx, "otp:"+purpose+":"+email, otpHash, 10*time.Minute).Err()
+	pipe := r.rdb.TxPipeline()
+	pipe.Set(ctx, otpKey(purpose, email), otpHash, otpTTL)
+	pipe.Del(ctx, otpAttemptsKey(purpose, email))
+	pipe.Set(ctx, otpCooldownKey(purpose, email), 1, otpCooldownTTL)
+	_, err := pipe.Exec(ctx)
+	return err
 }
 
 func (r *OTPRepository) Get(ctx context.Context, purpose string, email string) (string, error) {
-	return r.rdb.Get(ctx, "otp:"+purpose+":"+email).Result()
+	return r.rdb.Get(ctx, otpKey(purpose, email)).Result()
 }
 
 func (r *OTPRepository) Delete(ctx context.Context, purpose string, email string) error {
-	return r.rdb.Del(ctx, "otp:"+purpose+":"+email).Err()
+	return r.rdb.Del(ctx, otpKey(purpose, email), otpAttemptsKey(purpose, email)).Err()
+}
+
+func (r *OTPRepository) IncrementAttempts(ctx context.Context, purpose string, email string) (int64, error) {
+	key := otpAttemptsKey(purpose, email)
+	pipe := r.rdb.TxPipeline()
+	incr := pipe.Incr(ctx, key)
+	pipe.Expire(ctx, key, otpTTL)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return 0, err
+	}
+	return incr.Val(), nil
+}
+
+func (r *OTPRepository) IsOnCooldown(ctx context.Context, purpose string, email string) (bool, error) {
+	exists, err := r.rdb.Exists(ctx, otpCooldownKey(purpose, email)).Result()
+	if err != nil {
+		return false, err
+	}
+	return exists > 0, nil
 }
 
 func (r *OTPRepository) SaveResetToken(ctx context.Context, tokenHash string, userID uint) error {
-	return r.rdb.Set(ctx, "reset_token:"+tokenHash, userID, 10*time.Minute).Err()
+	return r.rdb.Set(ctx, "reset_token:"+tokenHash, userID, resetTokenTTL).Err()
 }
 
 func (r *OTPRepository) GetResetToken(ctx context.Context, tokenHash string) (uint, error) {

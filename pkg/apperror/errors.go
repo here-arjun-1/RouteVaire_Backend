@@ -8,4 +8,7 @@ var (
 	ErrInvalidToken       = errors.New("invalid or expired token")
 	ErrEmailNotVerified   = errors.New("email not verified")
 	ErrInvalidOTP         = errors.New("invalid or expired otp")
+	ErrOTPMaxAttempts     = errors.New("too many invalid otp attempts, please request a new otp")
+	ErrOTPCooldown        = errors.New("please wait before requesting another otp")
+	ErrRateLimitExceeded  = errors.New("too many requests")
 )

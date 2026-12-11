@@ -4,6 +4,7 @@ import (
 	"RouteVaire/internal/models"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type TokenRepository struct {
@@ -14,6 +15,13 @@ func NewTokenRepository(db *gorm.DB) *TokenRepository {
 	return &TokenRepository{db: db}
 }
 
+func (r *TokenRepository) WithTx(tx *gorm.DB) *TokenRepository {
+	if tx == nil {
+		return r
+	}
+	return &TokenRepository{db: tx}
+}
+
 func (r *TokenRepository) Create(token *models.RefreshToken) error {
 	return r.db.Create(token).Error
 }
@@ -21,6 +29,12 @@ func (r *TokenRepository) Create(token *models.RefreshToken) error {
 func (r *TokenRepository) FindValidByHash(hash string) (*models.RefreshToken, error) {
 	var token models.RefreshToken
 	err := r.db.Where("token_hash = ? AND revoked = ?", hash, false).First(&token).Error
+	return &token, err
+}
+
+func (r *TokenRepository) FindValidByHashForUpdate(hash string) (*models.RefreshToken, error) {
+	var token models.RefreshToken
+	err := r.db.Clauses(clause.Locking{Strength: "UPDATE"}).Where("token_hash = ? AND revoked = ?", hash, false).First(&token).Error
 	return &token, err
 }
 
