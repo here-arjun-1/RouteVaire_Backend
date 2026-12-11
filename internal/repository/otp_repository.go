@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -10,8 +11,14 @@ import (
 const (
 	otpTTL         = 10 * time.Minute
 	otpCooldownTTL = 60 * time.Second
+	pendingUserTTL = 30 * time.Minute
 	resetTokenTTL  = 10 * time.Minute
 )
+
+type PendingUser struct {
+	Email        string `json:"email"`
+	PasswordHash string `json:"password_hash"`
+}
 
 type OTPRepository struct {
 	rdb *redis.Client
@@ -31,6 +38,41 @@ func otpAttemptsKey(purpose, email string) string {
 
 func otpCooldownKey(purpose, email string) string {
 	return "otp_cooldown:" + purpose + ":" + email
+}
+
+func pendingUserKey(email string) string {
+	return "pending_user:" + email
+}
+
+func (r *OTPRepository) SavePendingUser(ctx context.Context, email, passwordHash string) error {
+	data, err := json.Marshal(PendingUser{
+		Email:        email,
+		PasswordHash: passwordHash,
+	})
+	if err != nil {
+		return err
+	}
+	return r.rdb.Set(ctx, pendingUserKey(email), data, pendingUserTTL).Err()
+}
+
+func (r *OTPRepository) GetPendingUser(ctx context.Context, email string) (*PendingUser, error) {
+	raw, err := r.rdb.Get(ctx, pendingUserKey(email)).Bytes()
+	if err != nil {
+		return nil, err
+	}
+	var user PendingUser
+	if err := json.Unmarshal(raw, &user); err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
+func (r *OTPRepository) RefreshPendingUser(ctx context.Context, email string) error {
+	return r.rdb.Expire(ctx, pendingUserKey(email), pendingUserTTL).Err()
+}
+
+func (r *OTPRepository) DeletePendingUser(ctx context.Context, email string) error {
+	return r.rdb.Del(ctx, pendingUserKey(email)).Err()
 }
 
 func (r *OTPRepository) Save(ctx context.Context, purpose string, email string, otpHash string) error {

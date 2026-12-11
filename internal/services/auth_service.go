@@ -38,15 +38,20 @@ func NewAuthService(db *gorm.DB, users *repository.UserRepository, tokens *repos
 func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) error {
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 
-	existing, err := s.users.FindByEmail(ctx, email)
+	_, err := s.users.FindByEmail(ctx, email)
 	if err == nil {
-		if existing.IsVerified {
-			return apperror.ErrEmailExists
-		}
-		return s.sendOTP(ctx, "verify", email)
+		return apperror.ErrEmailExists
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
+	}
+
+	onCooldown, err := s.otps.IsOnCooldown(ctx, "verify", email)
+	if err != nil {
+		return err
+	}
+	if onCooldown {
+		return apperror.ErrOTPCooldown
 	}
 
 	hash, err := security.HashPassword(req.Password)
@@ -54,8 +59,7 @@ func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) err
 		return err
 	}
 
-	user := models.User{Email: email, PasswordHash: hash}
-	if err := s.users.Create(ctx, &user); err != nil {
+	if err := s.otps.SavePendingUser(ctx, email, hash); err != nil {
 		return err
 	}
 	return s.sendOTP(ctx, "verify", email)
@@ -68,43 +72,65 @@ func (s *AuthService) VerifyEmail(ctx context.Context, req dto.VerifyOTPRequest)
 		return nil, err
 	}
 
+	pending, err := s.otps.GetPendingUser(ctx, email)
+	if errors.Is(err, redis.Nil) {
+		return nil, apperror.ErrInvalidOTP
+	}
+	if err != nil {
+		return nil, err
+	}
+
 	var res *dto.AuthResponse
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		user, err := s.users.WithTx(tx).FindByEmail(ctx, email)
-		if err != nil {
-			return apperror.ErrInvalidOTP
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		user := &models.User{
+			Email:           pending.Email,
+			PasswordHash:    pending.PasswordHash,
+			PasswordVersion: 1,
+			IsVerified:      true,
 		}
-		if err := s.users.WithTx(tx).MarkVerified(ctx, user.ID); err != nil {
+		if err := s.users.WithTx(tx).Create(ctx, user); err != nil {
 			return err
 		}
+		var err error
 		res, err = s.generateTokens(ctx, s.tokens.WithTx(tx), user)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	_ = s.otps.DeletePendingUser(ctx, email)
 	return res, nil
 }
 
 func (s *AuthService) ResendOTP(ctx context.Context, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 
-	user, err := s.users.FindByEmail(ctx, email)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if _, err := s.users.FindByEmail(ctx, email); err == nil {
 		return nil
-	}
-	if err != nil {
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
 		return err
 	}
-	if user.IsVerified {
+
+	if _, err := s.otps.GetPendingUser(ctx, email); errors.Is(err, redis.Nil) {
 		return nil
+	} else if err != nil {
+		return err
+	}
+
+	if err := s.otps.RefreshPendingUser(ctx, email); err != nil {
+		return err
 	}
 	return s.sendOTP(ctx, "verify", email)
 }
 
 func (s *AuthService) Login(ctx context.Context, req dto.LoginRequest) (*dto.AuthResponse, error) {
-	user, err := s.users.FindByEmail(ctx, strings.ToLower(strings.TrimSpace(req.Email)))
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	user, err := s.users.FindByEmail(ctx, email)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
+		pending, pendingErr := s.otps.GetPendingUser(ctx, email)
+		if pendingErr == nil && security.CheckPassword(pending.PasswordHash, req.Password) {
+			return nil, apperror.ErrEmailNotVerified
+		}
 		return nil, apperror.ErrInvalidCredentials
 	}
 	if err != nil {
