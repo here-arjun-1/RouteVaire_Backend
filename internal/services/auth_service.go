@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"RouteVaire/internal/dto"
-	"RouteVaire/internal/mailer"
 	"RouteVaire/internal/models"
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/security"
@@ -19,17 +18,21 @@ import (
 
 const maxOTPAttempts int64 = 5
 
-type AuthService struct {
-	db        *gorm.DB
-	users     *repository.UserRepository
-	tokens    *repository.TokenRepository
-	otps      *repository.OTPRepository
-	mailer    *mailer.Mailer
-	jwtSecret string
+type OTPEmailEnqueuer interface {
+	EnqueueSendOTP(ctx context.Context, email, otp string) error
 }
 
-func NewAuthService(db *gorm.DB, users *repository.UserRepository, tokens *repository.TokenRepository, otps *repository.OTPRepository, mailer *mailer.Mailer, jwtSecret string) *AuthService {
-	return &AuthService{db: db, users: users, tokens: tokens, otps: otps, mailer: mailer, jwtSecret: jwtSecret}
+type AuthService struct {
+	db         *gorm.DB
+	users      *repository.UserRepository
+	tokens     *repository.TokenRepository
+	otps       *repository.OTPRepository
+	emailQueue OTPEmailEnqueuer
+	jwtSecret  string
+}
+
+func NewAuthService(db *gorm.DB, users *repository.UserRepository, tokens *repository.TokenRepository, otps *repository.OTPRepository, emailQueue OTPEmailEnqueuer, jwtSecret string) *AuthService {
+	return &AuthService{db: db, users: users, tokens: tokens, otps: otps, emailQueue: emailQueue, jwtSecret: jwtSecret}
 }
 
 func (s *AuthService) Register(ctx context.Context, req dto.RegisterRequest) error {
@@ -249,7 +252,7 @@ func (s *AuthService) sendOTP(ctx context.Context, purpose string, email string)
 	if err := s.otps.Save(ctx, purpose, email, security.HashToken(otp)); err != nil {
 		return err
 	}
-	return s.mailer.SendOTP(email, otp)
+	return s.emailQueue.EnqueueSendOTP(ctx, email, otp)
 }
 
 func (s *AuthService) checkOTP(ctx context.Context, purpose string, email string, otp string) error {
