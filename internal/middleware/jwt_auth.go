@@ -26,7 +26,7 @@ func JWTAuth(secret string, users *repository.UserRepository) gin.HandlerFunc {
 			return
 		}
 		if users != nil {
-			passwordVersion, err := users.GetPasswordVersion(claims.UserID)
+			passwordVersion, err := users.GetPasswordVersion(c.Request.Context(), claims.UserID)
 			if err != nil || passwordVersion != claims.PasswordVersion {
 				response.Error(c, http.StatusUnauthorized, "invalid or expired token")
 				c.Abort()

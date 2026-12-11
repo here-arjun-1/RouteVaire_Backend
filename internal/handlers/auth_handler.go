@@ -127,7 +127,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	res, err := h.service.Login(req)
+	res, err := h.service.Login(c.Request.Context(), req)
 	if errors.Is(err, apperror.ErrInvalidCredentials) {
 		response.Error(c, http.StatusUnauthorized, err.Error())
 		return
@@ -148,7 +148,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	res, err := h.service.Refresh(req.RefreshToken)
+	res, err := h.service.Refresh(c.Request.Context(), req.RefreshToken)
 	if errors.Is(err, apperror.ErrInvalidToken) {
 		response.Error(c, http.StatusUnauthorized, err.Error())
 		return
@@ -165,7 +165,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	if !bindJSON(c, &req) {
 		return
 	}
-	err := h.service.Logout(req.RefreshToken)
+	err := h.service.Logout(c.Request.Context(), req.RefreshToken)
 	if errors.Is(err, apperror.ErrInvalidToken) {
 		response.Error(c, http.StatusUnauthorized, err.Error())
 		return
@@ -178,7 +178,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 }
 
 func (h *AuthHandler) Me(c *gin.Context) {
-	user, err := h.service.GetUser(c.GetUint("user_id"))
+	user, err := h.service.GetUser(c.Request.Context(), c.GetUint("user_id"))
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		response.Error(c, http.StatusNotFound, "user not found")
 		return
