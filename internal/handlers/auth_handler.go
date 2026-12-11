@@ -6,6 +6,7 @@ import (
 
 	"RouteVaire/internal/dto"
 	"RouteVaire/internal/services"
+	"RouteVaire/internal/validation"
 	"RouteVaire/pkg/apperror"
 	"RouteVaire/pkg/response"
 
@@ -21,19 +22,34 @@ func NewAuthHandler(service *services.AuthService) *AuthHandler {
 	return &AuthHandler{service: service}
 }
 
+func bindJSON(c *gin.Context, dst any) bool {
+	if err := c.ShouldBindJSON(dst); err != nil {
+		response.Error(c, http.StatusBadRequest, validation.FormatError(err))
+		return false
+	}
+	return true
+}
+
+func handleOTPError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, apperror.ErrEmailExists):
+		response.Error(c, http.StatusConflict, err.Error())
+	case errors.Is(err, apperror.ErrInvalidOTP):
+		response.Error(c, http.StatusBadRequest, err.Error())
+	case errors.Is(err, apperror.ErrOTPMaxAttempts), errors.Is(err, apperror.ErrOTPCooldown):
+		response.Error(c, http.StatusTooManyRequests, err.Error())
+	default:
+		response.Error(c, http.StatusInternalServerError, "something went wrong")
+	}
+}
+
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req dto.RegisterRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
-	err := h.service.Register(c.Request.Context(), req)
-	if errors.Is(err, apperror.ErrEmailExists) {
-		response.Error(c, http.StatusConflict, err.Error())
-		return
-	}
-	if err != nil {
-		response.Error(c, http.StatusInternalServerError, "something went wrong")
+	if err := h.service.Register(c.Request.Context(), req); err != nil {
+		handleOTPError(c, err)
 		return
 	}
 	response.Success(c, http.StatusCreated, gin.H{"message": "otp sent to email"})
@@ -41,17 +57,12 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 	var req dto.VerifyOTPRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 	res, err := h.service.VerifyEmail(c.Request.Context(), req)
-	if errors.Is(err, apperror.ErrInvalidOTP) {
-		response.Error(c, http.StatusBadRequest, err.Error())
-		return
-	}
 	if err != nil {
-		response.Error(c, http.StatusInternalServerError, "something went wrong")
+		handleOTPError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, res)
@@ -59,13 +70,11 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 
 func (h *AuthHandler) ResendOTP(c *gin.Context) {
 	var req dto.EmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
-	err := h.service.ResendOTP(c.Request.Context(), req.Email)
-	if err != nil {
-		response.Error(c, http.StatusInternalServerError, "something went wrong")
+	if err := h.service.ResendOTP(c.Request.Context(), req.Email); err != nil {
+		handleOTPError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, gin.H{"message": "if the email exists, an otp has been sent"})
@@ -73,13 +82,11 @@ func (h *AuthHandler) ResendOTP(c *gin.Context) {
 
 func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 	var req dto.EmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
-	err := h.service.ForgotPassword(c.Request.Context(), req.Email)
-	if err != nil {
-		response.Error(c, http.StatusInternalServerError, "something went wrong")
+	if err := h.service.ForgotPassword(c.Request.Context(), req.Email); err != nil {
+		handleOTPError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, gin.H{"message": "if the email exists, an otp has been sent"})
@@ -87,17 +94,12 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 
 func (h *AuthHandler) VerifyResetOTP(c *gin.Context) {
 	var req dto.VerifyOTPRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 	resetToken, err := h.service.VerifyResetOTP(c.Request.Context(), req)
-	if errors.Is(err, apperror.ErrInvalidOTP) {
-		response.Error(c, http.StatusBadRequest, err.Error())
-		return
-	}
 	if err != nil {
-		response.Error(c, http.StatusInternalServerError, "something went wrong")
+		handleOTPError(c, err)
 		return
 	}
 	response.Success(c, http.StatusOK, gin.H{"reset_token": resetToken})
@@ -105,8 +107,7 @@ func (h *AuthHandler) VerifyResetOTP(c *gin.Context) {
 
 func (h *AuthHandler) ResetPassword(c *gin.Context) {
 	var req dto.ResetPasswordRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 	err := h.service.ResetPassword(c.Request.Context(), req)
@@ -123,8 +124,7 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req dto.LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 	res, err := h.service.Login(req)
@@ -145,8 +145,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 func (h *AuthHandler) Refresh(c *gin.Context) {
 	var req dto.RefreshRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 	res, err := h.service.Refresh(req.RefreshToken)
@@ -163,8 +162,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 
 func (h *AuthHandler) Logout(c *gin.Context) {
 	var req dto.RefreshRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Error(c, http.StatusBadRequest, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 	err := h.service.Logout(req.RefreshToken)
