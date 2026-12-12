@@ -52,7 +52,7 @@ func validateEmailRegex(fl validator.FieldLevel) bool {
 
 func validateStrongPassword(fl validator.FieldLevel) bool {
 	p := fl.Field().String()
-	if len(p) < 8 || len(p) > 72 {
+	if len(p) < 8 || len(p) > 16 {
 		return false
 	}
 	return noSpaceRegex.MatchString(p) &&
@@ -81,7 +81,7 @@ func FormatError(err error) string {
 		case "email", "email_regex":
 			return "invalid email format"
 		case "strong_password":
-			return "password must be 8-72 characters with no spaces and include uppercase, lowercase, number, and special character"
+			return "password must be 8-16 characters with no spaces and include uppercase, lowercase, number, and special character"
 		case "otp_regex":
 			return "otp must be a 6-digit number"
 		case "hex_token":
