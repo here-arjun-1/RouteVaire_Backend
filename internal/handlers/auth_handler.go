@@ -30,6 +30,16 @@ func bindJSON(c *gin.Context, dst any) bool {
 	return true
 }
 
+func setRefreshCookie(c *gin.Context, token string) {
+	c.SetSameSite(http.SameSiteStrictMode)
+	c.SetCookie("refresh_token", token, 7*24*60*60, "/api/v1/auth", "", true, true)
+}
+
+func clearRefreshCookie(c *gin.Context) {
+	c.SetSameSite(http.SameSiteStrictMode)
+	c.SetCookie("refresh_token", "", -1, "/api/v1/auth", "", true, true)
+}
+
 func handleOTPError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, apperror.ErrEmailExists):
@@ -65,6 +75,7 @@ func (h *AuthHandler) VerifyEmail(c *gin.Context) {
 		handleOTPError(c, err)
 		return
 	}
+	setRefreshCookie(c, res.RefreshToken)
 	response.Success(c, http.StatusOK, res)
 }
 
@@ -140,16 +151,19 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		response.Error(c, http.StatusInternalServerError, "something went wrong")
 		return
 	}
+	setRefreshCookie(c, res.RefreshToken)
 	response.Success(c, http.StatusOK, res)
 }
 
 func (h *AuthHandler) Refresh(c *gin.Context) {
-	var req dto.RefreshRequest
-	if !bindJSON(c, &req) {
+	refreshToken, err := c.Cookie("refresh_token")
+	if err != nil {
+		response.Error(c, http.StatusUnauthorized, apperror.ErrInvalidToken.Error())
 		return
 	}
-	res, err := h.service.Refresh(c.Request.Context(), req.RefreshToken)
+	res, err := h.service.Refresh(c.Request.Context(), refreshToken)
 	if errors.Is(err, apperror.ErrInvalidToken) {
+		clearRefreshCookie(c)
 		response.Error(c, http.StatusUnauthorized, err.Error())
 		return
 	}
@@ -157,15 +171,18 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 		response.Error(c, http.StatusInternalServerError, "something went wrong")
 		return
 	}
+	setRefreshCookie(c, res.RefreshToken)
 	response.Success(c, http.StatusOK, res)
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
-	var req dto.RefreshRequest
-	if !bindJSON(c, &req) {
+	refreshToken, err := c.Cookie("refresh_token")
+	if err != nil {
+		response.Error(c, http.StatusUnauthorized, apperror.ErrInvalidToken.Error())
 		return
 	}
-	err := h.service.Logout(c.Request.Context(), req.RefreshToken)
+	err = h.service.Logout(c.Request.Context(), refreshToken)
+	clearRefreshCookie(c)
 	if errors.Is(err, apperror.ErrInvalidToken) {
 		response.Error(c, http.StatusUnauthorized, err.Error())
 		return

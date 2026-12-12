@@ -10,10 +10,6 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required,max=72"`
 }
 
-type RefreshRequest struct {
-	RefreshToken string `json:"refresh_token" binding:"required,hex_token"`
-}
-
 type EmailRequest struct {
 	Email string `json:"email" binding:"required,email,max=254,email_regex"`
 }
@@ -38,5 +34,5 @@ type UserResponse struct {
 
 type AuthResponse struct {
 	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
+	RefreshToken string `json:"-"`
 }
