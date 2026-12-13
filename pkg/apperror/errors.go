@@ -11,4 +11,6 @@ var (
 	ErrOTPMaxAttempts     = errors.New("too many invalid otp attempts, please request a new otp")
 	ErrOTPCooldown        = errors.New("please wait before requesting another otp")
 	ErrRateLimitExceeded  = errors.New("too many requests")
+	ErrOrgNameTaken       = errors.New("organization name already taken")
+	ErrInvalidOrgName     = errors.New("organization name must contain letters or numbers")
 )
