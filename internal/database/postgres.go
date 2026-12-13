@@ -12,5 +12,12 @@ func Connect(dsn string) (*gorm.DB, error) {
 }
 
 func Migrate(db *gorm.DB) error {
-	return db.AutoMigrate(&models.User{}, &models.RefreshToken{})
+	return db.AutoMigrate(
+		&models.User{},
+		&models.RefreshToken{},
+		&models.Organization{},
+		&models.Membership{},
+		&models.OrgInvite{},
+		&models.JoinRequest{},
+	)
 }
