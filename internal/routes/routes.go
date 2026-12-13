@@ -10,7 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository) {
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository) {
 	validation.MustRegister()
 	r.GET("/health", handlers.Health)
 
@@ -27,4 +27,6 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, jwtSecret string, r
 
 	protected := r.Group("/api/v1", middleware.JWTAuth(jwtSecret, userRepo))
 	protected.GET("/me", authHandler.Me)
+	protected.POST("/orgs", orgHandler.Create)
+	protected.GET("/orgs", orgHandler.ListMine)
 }
