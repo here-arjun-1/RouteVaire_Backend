@@ -3,7 +3,6 @@ package handlers
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"RouteVaire/internal/dto"
 	"RouteVaire/internal/services"
@@ -22,21 +21,13 @@ func NewAppHandler(service *services.AppService) *AppHandler {
 }
 
 func (h *AppHandler) Register(c *gin.Context) {
-	orgID, err := strconv.ParseUint(c.Param("id"), 10, strconv.IntSize)
-	if err != nil || orgID == 0 {
-		response.Error(c, http.StatusBadRequest, "invalid organization id")
-		return
-	}
-
 	var req dto.RegisterAppRequest
 	if !bindJSON(c, &req) {
 		return
 	}
 
-	res, err := h.service.Register(c.Request.Context(), c.GetUint("user_id"), uint(orgID), req)
+	res, err := h.service.Register(c.Request.Context(), c.GetUint("user_id"), c.GetUint("org_id"), req)
 	switch {
-	case errors.Is(err, apperror.ErrForbidden):
-		response.Error(c, http.StatusForbidden, err.Error())
 	case errors.Is(err, apperror.ErrOrgNotFound):
 		response.Error(c, http.StatusNotFound, err.Error())
 	case errors.Is(err, apperror.ErrAppNameTaken):
