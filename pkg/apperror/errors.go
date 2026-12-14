@@ -13,4 +13,7 @@ var (
 	ErrRateLimitExceeded  = errors.New("too many requests")
 	ErrOrgNameTaken       = errors.New("organization name already taken")
 	ErrInvalidOrgName     = errors.New("organization name must contain letters or numbers")
+	ErrForbidden          = errors.New("you do not have permission to perform this action")
+	ErrAppNameTaken       = errors.New("application name already exists in this environment")
+	ErrOrgNotFound        = errors.New("organization not found")
 )

@@ -19,5 +19,6 @@ func Migrate(db *gorm.DB) error {
 		&models.Membership{},
 		&models.OrgInvite{},
 		&models.JoinRequest{},
+		&models.Application{},
 	)
 }

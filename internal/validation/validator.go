@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -37,6 +38,7 @@ func MustRegister() {
 			"strong_password": validateStrongPassword,
 			"otp_regex":       validateOTPRegex,
 			"hex_token":       validateHexToken,
+			"http_url":        validateHTTPURL,
 		}
 		for tag, fn := range rules {
 			if err := v.RegisterValidation(tag, fn); err != nil {
@@ -70,6 +72,14 @@ func validateHexToken(fl validator.FieldLevel) bool {
 	return tokenRegex.MatchString(fl.Field().String())
 }
 
+func validateHTTPURL(fl validator.FieldLevel) bool {
+	u, err := url.ParseRequestURI(fl.Field().String())
+	if err != nil {
+		return false
+	}
+	return (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
 func FormatError(err error) string {
 	var verrs validator.ValidationErrors
 	if errors.As(err, &verrs) && len(verrs) > 0 {
@@ -92,6 +102,10 @@ func FormatError(err error) string {
 			return fmt.Sprintf("%s must be at most %s characters", field, fe.Param())
 		case "eqfield":
 			return fmt.Sprintf("%s must match %s", field, toSnakeCase(fe.Param()))
+		case "oneof":
+			return fmt.Sprintf("%s must be one of: %s", field, strings.ReplaceAll(fe.Param(), " ", ", "))
+		case "url", "http_url":
+			return fmt.Sprintf("invalid %s format", field)
 		default:
 			return fmt.Sprintf("%s is invalid", field)
 		}
