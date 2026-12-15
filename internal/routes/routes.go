@@ -10,7 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository) {
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository) {
 	validation.MustRegister()
 	r.GET("/health", handlers.Health)
 
@@ -29,5 +29,9 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handler
 	protected.GET("/me", authHandler.Me)
 	protected.POST("/orgs", orgHandler.Create)
 	protected.GET("/orgs", orgHandler.ListMine)
-	protected.POST("/orgs/:id/apps", appHandler.Register)
+	protected.POST("/orgs/:id/apps", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), appHandler.Register)
+	protected.POST("/orgs/:id/apps/:appId/keys", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), apiKeyHandler.Create)
+	protected.GET("/orgs/:id/apps/:appId/keys", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), apiKeyHandler.List)
+	protected.POST("/orgs/:id/apps/:appId/keys/:keyId/rotate", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), apiKeyHandler.Rotate)
+	protected.DELETE("/orgs/:id/apps/:appId/keys/:keyId", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), apiKeyHandler.Revoke)
 }

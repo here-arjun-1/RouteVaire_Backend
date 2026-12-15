@@ -15,16 +15,14 @@ import (
 )
 
 type AppService struct {
-	orgs        *repository.OrgRepository
-	memberships *repository.MembershipRepository
-	apps        *repository.AppRepository
+	orgs *repository.OrgRepository
+	apps *repository.AppRepository
 }
 
-func NewAppService(orgs *repository.OrgRepository, memberships *repository.MembershipRepository, apps *repository.AppRepository) *AppService {
+func NewAppService(orgs *repository.OrgRepository, apps *repository.AppRepository) *AppService {
 	return &AppService{
-		orgs:        orgs,
-		memberships: memberships,
-		apps:        apps,
+		orgs: orgs,
+		apps: apps,
 	}
 }
 
@@ -33,18 +31,6 @@ func (s *AppService) Register(ctx context.Context, userID, orgID uint, req dto.R
 		return nil, apperror.ErrOrgNotFound
 	} else if err != nil {
 		return nil, err
-	}
-
-	membership, err := s.memberships.Find(ctx, userID, orgID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, apperror.ErrForbidden
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	if !canManageApps(membership.Role) {
-		return nil, apperror.ErrForbidden
 	}
 
 	name := strings.TrimSpace(req.Name)
@@ -88,13 +74,4 @@ func (s *AppService) Register(ctx context.Context, userID, orgID uint, req dto.R
 		URL:            app.URL,
 		CreatedAt:      app.CreatedAt,
 	}, nil
-}
-
-func canManageApps(role string) bool {
-	switch strings.ToLower(strings.TrimSpace(role)) {
-	case "owner", "admin", "developer":
-		return true
-	default:
-		return false
-	}
 }
