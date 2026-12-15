@@ -34,3 +34,9 @@ func (r *AppRepository) ExistsByNameAndEnv(ctx context.Context, orgID uint, name
 func (r *AppRepository) Create(ctx context.Context, app *models.Application) error {
 	return r.db.WithContext(ctx).Create(app).Error
 }
+
+func (r *AppRepository) FindByAppID(ctx context.Context, orgID uint, appID string) (*models.Application, error) {
+	var app models.Application
+	err := r.db.WithContext(ctx).Where("organization_id = ? AND app_id = ?", orgID, appID).First(&app).Error
+	return &app, err
+}

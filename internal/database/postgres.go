@@ -20,5 +20,6 @@ func Migrate(db *gorm.DB) error {
 		&models.OrgInvite{},
 		&models.JoinRequest{},
 		&models.Application{},
+		&models.APIKey{},
 	)
 }
