@@ -16,4 +16,6 @@ var (
 	ErrForbidden          = errors.New("you do not have permission to perform this action")
 	ErrAppNameTaken       = errors.New("application name already exists in this environment")
 	ErrOrgNotFound        = errors.New("organization not found")
+	ErrAppNotFound        = errors.New("application not found")
+	ErrAPIKeyNotFound     = errors.New("api key not found or already revoked")
 )
