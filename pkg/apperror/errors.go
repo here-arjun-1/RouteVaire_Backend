@@ -18,4 +18,6 @@ var (
 	ErrOrgNotFound        = errors.New("organization not found")
 	ErrAppNotFound        = errors.New("application not found")
 	ErrAPIKeyNotFound     = errors.New("api key not found or already revoked")
+	ErrEndpointURLExists  = errors.New("webhook endpoint url already registered for this application")
+	ErrInvalidEndpointURL = errors.New("invalid or unsafe webhook endpoint url")
 )
