@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -91,4 +92,59 @@ func (s *OrgService) ListMyOrgs(ctx context.Context, userID uint) ([]dto.OrgResp
 		})
 	}
 	return res, nil
+}
+
+func (s *OrgService) ListMembers(ctx context.Context, orgID uint) ([]dto.MemberResponse, error) {
+	members, err := s.memberships.ListMembers(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+
+	res := []dto.MemberResponse{}
+	for _, member := range members {
+		res = append(res, dto.MemberResponse{
+			UserID:   member.UserID,
+			Name:     member.Name,
+			Email:    member.Email,
+			Role:     member.Role,
+			JoinedAt: member.JoinedAt,
+		})
+	}
+	return res, nil
+}
+
+func (s *OrgService) UpdateMemberRole(ctx context.Context, myRole string, orgID, userID uint, req dto.UpdateMemberRoleRequest) error {
+	member, err := s.findEditableMember(ctx, myRole, orgID, userID)
+	if err != nil {
+		return err
+	}
+	if myRole == "admin" && req.Role == "admin" {
+		return apperror.ErrForbidden
+	}
+	return s.memberships.UpdateRole(ctx, member.ID, req.Role)
+}
+
+func (s *OrgService) RemoveMember(ctx context.Context, myRole string, orgID, userID uint) error {
+	member, err := s.findEditableMember(ctx, myRole, orgID, userID)
+	if err != nil {
+		return err
+	}
+	return s.memberships.Delete(ctx, member.ID)
+}
+
+func (s *OrgService) findEditableMember(ctx context.Context, myRole string, orgID, userID uint) (*models.Membership, error) {
+	member, err := s.memberships.Find(ctx, userID, orgID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, apperror.ErrMemberNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if member.Role == "owner" {
+		return nil, apperror.ErrCannotChangeOwner
+	}
+	if myRole == "admin" && member.Role == "admin" {
+		return nil, apperror.ErrForbidden
+	}
+	return member, nil
 }
