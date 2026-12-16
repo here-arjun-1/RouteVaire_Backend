@@ -20,18 +20,21 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	membershipRepo := repository.NewMembershipRepository(db)
 	appRepo := repository.NewAppRepository(db)
 	apiKeyRepo := repository.NewAPIKeyRepository(db)
+	endpointRepo := repository.NewEndpointRepository(db)
 
 	authService := services.NewAuthService(db, userRepo, tokenRepo, otpRepo, emailQueue, cfg.JWTSecret)
 	orgService := services.NewOrgService(db, orgRepo, membershipRepo)
 	appService := services.NewAppService(orgRepo, appRepo)
 	apiKeyService := services.NewAPIKeyService(db, appRepo, apiKeyRepo)
+	endpointService := services.NewEndpointService(appRepo, endpointRepo)
 
 	authHandler := handlers.NewAuthHandler(authService)
 	orgHandler := handlers.NewOrgHandler(orgService)
 	appHandler := handlers.NewAppHandler(appService)
 	apiKeyHandler := handlers.NewAPIKeyHandler(apiKeyService)
+	endpointHandler := handlers.NewEndpointHandler(endpointService)
 
 	r := gin.Default()
-	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo)
+	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo)
 	return r
 }
