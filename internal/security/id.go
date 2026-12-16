@@ -16,3 +16,7 @@ func GeneratePrefixedID(prefix string, numBytes int) (string, error) {
 func GenerateAppID() (string, error) {
 	return GeneratePrefixedID("app_", 12)
 }
+
+func GenerateEndpointID() (string, error) {
+	return GeneratePrefixedID("ep_", 12)
+}
