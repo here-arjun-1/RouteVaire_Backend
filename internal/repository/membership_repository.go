@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"RouteVaire/internal/models"
 
@@ -15,6 +16,14 @@ type UserOrg struct {
 	Description string
 	Website     string
 	Role        string
+}
+
+type OrgMember struct {
+	UserID   uint
+	Name     string
+	Email    string
+	Role     string
+	JoinedAt time.Time
 }
 
 type MembershipRepository struct {
@@ -52,4 +61,24 @@ func (r *MembershipRepository) ListOrgsByUser(ctx context.Context, userID uint) 
 		Order("organizations.created_at DESC").
 		Scan(&orgs).Error
 	return orgs, err
+}
+
+func (r *MembershipRepository) ListMembers(ctx context.Context, orgID uint) ([]OrgMember, error) {
+	var members []OrgMember
+	err := r.db.WithContext(ctx).Table("memberships").
+		Select("users.id AS user_id, users.name, users.email, memberships.role, memberships.created_at AS joined_at").
+		Joins("JOIN users ON users.id = memberships.user_id").
+		Where("memberships.organization_id = ?", orgID).
+		Where("memberships.deleted_at IS NULL AND users.deleted_at IS NULL").
+		Order("memberships.created_at").
+		Scan(&members).Error
+	return members, err
+}
+
+func (r *MembershipRepository) UpdateRole(ctx context.Context, id uint, role string) error {
+	return r.db.WithContext(ctx).Model(&models.Membership{}).Where("id = ?", id).Update("role", role).Error
+}
+
+func (r *MembershipRepository) Delete(ctx context.Context, id uint) error {
+	return r.db.WithContext(ctx).Unscoped().Delete(&models.Membership{}, id).Error
 }
