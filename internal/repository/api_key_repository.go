@@ -46,3 +46,13 @@ func (r *APIKeyRepository) Revoke(ctx context.Context, applicationID, keyID uint
 		Update("revoked_at", time.Now())
 	return res.RowsAffected > 0, res.Error
 }
+
+func (r *APIKeyRepository) FindActiveByHash(ctx context.Context, hash string) (*models.APIKey, error) {
+	var key models.APIKey
+	err := r.db.WithContext(ctx).Where("key_hash = ? AND revoked_at IS NULL", hash).First(&key).Error
+	return &key, err
+}
+
+func (r *APIKeyRepository) UpdateLastUsed(ctx context.Context, id uint) error {
+	return r.db.WithContext(ctx).Model(&models.APIKey{}).Where("id = ?", id).Update("last_used_at", time.Now()).Error
+}

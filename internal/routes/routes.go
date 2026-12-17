@@ -10,7 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, endpointHandler *handlers.EndpointHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository) {
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, endpointHandler *handlers.EndpointHandler, eventHandler *handlers.EventHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository, apiKeyRepo *repository.APIKeyRepository) {
 	validation.MustRegister()
 	r.GET("/health", handlers.Health)
 
@@ -24,6 +24,8 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handler
 	auth.POST("/reset-password", authHandler.ResetPassword)
 	auth.POST("/refresh", authHandler.Refresh)
 	auth.POST("/logout", authHandler.Logout)
+
+	r.POST("/api/v1/events", middleware.APIKeyAuth(apiKeyRepo, "events:write"), eventHandler.Create)
 
 	protected := r.Group("/api/v1", middleware.JWTAuth(jwtSecret, userRepo))
 	protected.GET("/me", authHandler.Me)
