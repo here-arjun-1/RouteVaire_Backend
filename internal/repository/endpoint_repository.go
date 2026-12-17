@@ -40,3 +40,17 @@ func (r *EndpointRepository) ListByApp(ctx context.Context, applicationID uint) 
 	err := r.db.WithContext(ctx).Where("application_id = ?", applicationID).Order("created_at DESC").Find(&endpoints).Error
 	return endpoints, err
 }
+
+func (r *EndpointRepository) FindByEndpointID(ctx context.Context, applicationID uint, endpointID string) (*models.WebhookEndpoint, error) {
+	var endpoint models.WebhookEndpoint
+	err := r.db.WithContext(ctx).Where("application_id = ? AND endpoint_id = ?", applicationID, endpointID).First(&endpoint).Error
+	return &endpoint, err
+}
+
+func (r *EndpointRepository) Save(ctx context.Context, endpoint *models.WebhookEndpoint) error {
+	return r.db.WithContext(ctx).Save(endpoint).Error
+}
+
+func (r *EndpointRepository) Delete(ctx context.Context, id uint) error {
+	return r.db.WithContext(ctx).Unscoped().Delete(&models.WebhookEndpoint{}, id).Error
+}

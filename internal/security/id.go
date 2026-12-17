@@ -20,3 +20,7 @@ func GenerateAppID() (string, error) {
 func GenerateEndpointID() (string, error) {
 	return GeneratePrefixedID("ep_", 12)
 }
+
+func GenerateEndpointSecret() (string, error) {
+	return GeneratePrefixedID("whsec_", 32)
+}
