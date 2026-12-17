@@ -12,6 +12,9 @@ import (
 
 func main() {
 	cfg := config.Load()
+	if cfg.JWTSecret == "" {
+		log.Fatal("JWT_SECRET is required")
+	}
 
 	db, err := database.Connect(cfg.DatabaseURL)
 	if err != nil {
