@@ -17,14 +17,15 @@ import (
 var (
 	once sync.Once
 
-	emailRegex   = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	otpRegex     = regexp.MustCompile(`^[0-9]{6}$`)
-	tokenRegex   = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
-	noSpaceRegex = regexp.MustCompile(`^\S+$`)
-	upperRegex   = regexp.MustCompile(`[A-Z]`)
-	lowerRegex   = regexp.MustCompile(`[a-z]`)
-	digitRegex   = regexp.MustCompile(`[0-9]`)
-	specialRegex = regexp.MustCompile(`[^a-zA-Z0-9\s]`)
+	emailRegex     = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
+	otpRegex       = regexp.MustCompile(`^[0-9]{6}$`)
+	tokenRegex     = regexp.MustCompile(`^[a-fA-F0-9]{64}$`)
+	eventTypeRegex = regexp.MustCompile(`^[a-z0-9_]+(\.[a-z0-9_]+)*$`)
+	noSpaceRegex   = regexp.MustCompile(`^\S+$`)
+	upperRegex     = regexp.MustCompile(`[A-Z]`)
+	lowerRegex     = regexp.MustCompile(`[a-z]`)
+	digitRegex     = regexp.MustCompile(`[0-9]`)
+	specialRegex   = regexp.MustCompile(`[^a-zA-Z0-9\s]`)
 )
 
 func MustRegister() {
@@ -39,6 +40,7 @@ func MustRegister() {
 			"otp_regex":       validateOTPRegex,
 			"hex_token":       validateHexToken,
 			"http_url":        validateHTTPURL,
+			"event_type":      validateEventType,
 		}
 		for tag, fn := range rules {
 			if err := v.RegisterValidation(tag, fn); err != nil {
@@ -70,6 +72,10 @@ func validateOTPRegex(fl validator.FieldLevel) bool {
 
 func validateHexToken(fl validator.FieldLevel) bool {
 	return tokenRegex.MatchString(fl.Field().String())
+}
+
+func validateEventType(fl validator.FieldLevel) bool {
+	return eventTypeRegex.MatchString(fl.Field().String())
 }
 
 func validateHTTPURL(fl validator.FieldLevel) bool {
@@ -104,6 +110,8 @@ func FormatError(err error) string {
 			return fmt.Sprintf("%s must match %s", field, toSnakeCase(fe.Param()))
 		case "oneof":
 			return fmt.Sprintf("%s must be one of: %s", field, strings.ReplaceAll(fe.Param(), " ", ", "))
+		case "event_type":
+			return "event_type must be lowercase like payment.success"
 		case "url", "http_url":
 			return fmt.Sprintf("invalid %s format", field)
 		default:

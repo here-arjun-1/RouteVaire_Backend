@@ -21,6 +21,7 @@ var (
 	ErrEndpointURLExists  = errors.New("webhook endpoint url already registered for this application")
 	ErrInvalidEndpointURL = errors.New("invalid or unsafe webhook endpoint url")
 	ErrEndpointNotFound   = errors.New("webhook endpoint not found")
+	ErrInvalidPayload     = errors.New("payload must be a valid json object")
 	ErrMemberNotFound     = errors.New("member not found")
 	ErrCannotChangeOwner  = errors.New("owner cannot be changed or removed")
 )
