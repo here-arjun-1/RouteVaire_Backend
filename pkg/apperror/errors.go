@@ -20,6 +20,7 @@ var (
 	ErrAPIKeyNotFound     = errors.New("api key not found or already revoked")
 	ErrEndpointURLExists  = errors.New("webhook endpoint url already registered for this application")
 	ErrInvalidEndpointURL = errors.New("invalid or unsafe webhook endpoint url")
+	ErrEndpointNotFound   = errors.New("webhook endpoint not found")
 	ErrMemberNotFound     = errors.New("member not found")
 	ErrCannotChangeOwner  = errors.New("owner cannot be changed or removed")
 )

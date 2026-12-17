@@ -36,6 +36,10 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handler
 	protected.POST("/orgs/:id/apps/:appId/keys/:keyId/rotate", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), apiKeyHandler.Rotate)
 	protected.DELETE("/orgs/:id/apps/:appId/keys/:keyId", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), apiKeyHandler.Revoke)
 	protected.POST("/orgs/:id/apps/:appId/endpoints", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), endpointHandler.Register)
+	protected.GET("/orgs/:id/apps/:appId/endpoints", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), endpointHandler.List)
+	protected.GET("/orgs/:id/apps/:appId/endpoints/:endpointId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), endpointHandler.Get)
+	protected.PATCH("/orgs/:id/apps/:appId/endpoints/:endpointId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), endpointHandler.Update)
+	protected.DELETE("/orgs/:id/apps/:appId/endpoints/:endpointId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), endpointHandler.Delete)
 
 	protected.GET("/orgs/:id/members", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), orgHandler.ListMembers)
 	protected.PATCH("/orgs/:id/members/:userId", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), orgHandler.UpdateMemberRole)
