@@ -28,3 +28,7 @@ func GenerateEndpointSecret() (string, error) {
 func GenerateEventID() (string, error) {
 	return GeneratePrefixedID("evt_", 12)
 }
+
+func GenerateSubscriptionID() (string, error) {
+	return GeneratePrefixedID("sub_", 12)
+}
