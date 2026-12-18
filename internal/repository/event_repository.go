@@ -27,3 +27,7 @@ func (r *EventRepository) FindByIdempotencyKey(ctx context.Context, applicationI
 	err := r.db.WithContext(ctx).Where("application_id = ? AND idempotency_key = ?", applicationID, key).First(&event).Error
 	return &event, err
 }
+
+func (r *EventRepository) UpdateStatus(ctx context.Context, id uint, status string) error {
+	return r.db.WithContext(ctx).Model(&models.Event{}).Where("id = ?", id).Update("status", status).Error
+}
