@@ -10,7 +10,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, endpointHandler *handlers.EndpointHandler, eventHandler *handlers.EventHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository, apiKeyRepo *repository.APIKeyRepository) {
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, endpointHandler *handlers.EndpointHandler, subscriptionHandler *handlers.SubscriptionHandler, eventHandler *handlers.EventHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository, apiKeyRepo *repository.APIKeyRepository) {
 	validation.MustRegister()
 	r.GET("/health", handlers.Health)
 
@@ -42,6 +42,11 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handler
 	protected.GET("/orgs/:id/apps/:appId/endpoints/:endpointId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), endpointHandler.Get)
 	protected.PATCH("/orgs/:id/apps/:appId/endpoints/:endpointId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), endpointHandler.Update)
 	protected.DELETE("/orgs/:id/apps/:appId/endpoints/:endpointId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), endpointHandler.Delete)
+	protected.POST("/orgs/:id/apps/:appId/subscriptions", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), subscriptionHandler.Create)
+	protected.GET("/orgs/:id/apps/:appId/subscriptions", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), subscriptionHandler.List)
+	protected.GET("/orgs/:id/apps/:appId/subscriptions/:subId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), subscriptionHandler.Get)
+	protected.PATCH("/orgs/:id/apps/:appId/subscriptions/:subId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), subscriptionHandler.Update)
+	protected.DELETE("/orgs/:id/apps/:appId/subscriptions/:subId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), subscriptionHandler.Delete)
 
 	protected.GET("/orgs/:id/members", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), orgHandler.ListMembers)
 	protected.PATCH("/orgs/:id/members/:userId", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), orgHandler.UpdateMemberRole)

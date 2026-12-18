@@ -21,6 +21,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	appRepo := repository.NewAppRepository(db)
 	apiKeyRepo := repository.NewAPIKeyRepository(db)
 	endpointRepo := repository.NewEndpointRepository(db)
+	subscriptionRepo := repository.NewSubscriptionRepository(db)
 	eventRepo := repository.NewEventRepository(db)
 
 	authService := services.NewAuthService(db, userRepo, tokenRepo, otpRepo, emailQueue, cfg.JWTSecret)
@@ -28,16 +29,18 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	appService := services.NewAppService(orgRepo, appRepo)
 	apiKeyService := services.NewAPIKeyService(db, appRepo, apiKeyRepo)
 	endpointService := services.NewEndpointService(appRepo, endpointRepo)
-	eventService := services.NewEventService(eventRepo)
+	subscriptionService := services.NewSubscriptionService(appRepo, endpointRepo, subscriptionRepo)
+	eventService := services.NewEventService(eventRepo, subscriptionRepo)
 
 	authHandler := handlers.NewAuthHandler(authService)
 	orgHandler := handlers.NewOrgHandler(orgService)
 	appHandler := handlers.NewAppHandler(appService)
 	apiKeyHandler := handlers.NewAPIKeyHandler(apiKeyService)
 	endpointHandler := handlers.NewEndpointHandler(endpointService)
+	subscriptionHandler := handlers.NewSubscriptionHandler(subscriptionService)
 	eventHandler := handlers.NewEventHandler(eventService)
 
 	r := gin.Default()
-	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, eventHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
+	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, subscriptionHandler, eventHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
 	return r
 }
