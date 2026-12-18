@@ -12,9 +12,10 @@ type CreateEventRequest struct {
 }
 
 type EventResponse struct {
-	EventID        string    `json:"event_id"`
-	EventType      string    `json:"event_type"`
-	IdempotencyKey string    `json:"idempotency_key"`
-	Status         string    `json:"status"`
-	CreatedAt      time.Time `json:"created_at"`
+	EventID         string    `json:"event_id"`
+	EventType       string    `json:"event_type"`
+	IdempotencyKey  string    `json:"idempotency_key"`
+	Status          string    `json:"status"`
+	RoutedEndpoints []string  `json:"routed_endpoints,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
 }
