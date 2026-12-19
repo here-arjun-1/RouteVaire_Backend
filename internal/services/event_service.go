@@ -9,17 +9,23 @@ import (
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/security"
 	"RouteVaire/pkg/apperror"
+
+	"gorm.io/gorm"
 )
 
 type EventService struct {
+	db            *gorm.DB
 	events        *repository.EventRepository
 	subscriptions *repository.SubscriptionRepository
+	deliveries    *repository.DeliveryRepository
 }
 
-func NewEventService(events *repository.EventRepository, subscriptions *repository.SubscriptionRepository) *EventService {
+func NewEventService(db *gorm.DB, events *repository.EventRepository, subscriptions *repository.SubscriptionRepository, deliveries *repository.DeliveryRepository) *EventService {
 	return &EventService{
+		db:            db,
 		events:        events,
 		subscriptions: subscriptions,
+		deliveries:    deliveries,
 	}
 }
 
@@ -33,50 +39,59 @@ func (s *EventService) Create(ctx context.Context, applicationID uint, req dto.C
 		return nil, false, err
 	}
 
-	event := &models.Event{
-		EventID:        eventID,
-		ApplicationID:  applicationID,
-		EventType:      req.EventType,
-		IdempotencyKey: req.IdempotencyKey,
-		Payload:        req.Payload,
-		Status:         "received",
-	}
-	created, err := s.events.Create(ctx, event)
-	if err != nil {
-		return nil, false, err
-	}
-	if !created {
-		event, err = s.events.FindByIdempotencyKey(ctx, applicationID, req.IdempotencyKey)
-		if err != nil {
-			return nil, false, err
-		}
-		return &dto.EventResponse{
-			EventID:        event.EventID,
-			EventType:      event.EventType,
-			IdempotencyKey: event.IdempotencyKey,
-			Status:         event.Status,
-			CreatedAt:      event.CreatedAt,
-		}, false, nil
-	}
-
 	targets, err := s.subscriptions.FindActiveRoutingTargets(ctx, applicationID, req.EventType)
 	if err != nil {
 		return nil, false, err
 	}
 
 	status := "no_subscribers"
-	routedEndpoints := make([]string, 0, len(targets))
-	for _, target := range targets {
-		routedEndpoints = append(routedEndpoints, target.EndpointID)
-	}
-	if len(routedEndpoints) > 0 {
+	if len(targets) > 0 {
 		status = "routed"
 	}
 
-	if err := s.events.UpdateStatus(ctx, event.ID, status); err != nil {
+	event := &models.Event{
+		EventID:        eventID,
+		ApplicationID:  applicationID,
+		EventType:      req.EventType,
+		IdempotencyKey: req.IdempotencyKey,
+		Payload:        req.Payload,
+		Status:         status,
+	}
+	routedEndpoints := make([]string, 0, len(targets))
+	created := false
+
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		created, err = s.events.WithTx(tx).Create(ctx, event)
+		if err != nil {
+			return err
+		}
+		if !created || len(targets) == 0 {
+			return nil
+		}
+
+		deliveries := make([]models.Delivery, 0, len(targets))
+		for _, target := range targets {
+			deliveries = append(deliveries, models.Delivery{
+				EventID:      event.ID,
+				EndpointID:   target.WebhookEndpointID,
+				Status:       "pending",
+				RetryEnabled: target.RetryEnabled,
+			})
+			routedEndpoints = append(routedEndpoints, target.EndpointID)
+		}
+		return s.deliveries.WithTx(tx).CreateMany(ctx, deliveries)
+	})
+	if err != nil {
 		return nil, false, err
 	}
-	event.Status = status
+
+	if !created {
+		event, err = s.events.FindByIdempotencyKey(ctx, applicationID, req.IdempotencyKey)
+		if err != nil {
+			return nil, false, err
+		}
+	}
 
 	return &dto.EventResponse{
 		EventID:         event.EventID,
@@ -85,5 +100,5 @@ func (s *EventService) Create(ctx context.Context, applicationID uint, req dto.C
 		Status:          event.Status,
 		RoutedEndpoints: routedEndpoints,
 		CreatedAt:       event.CreatedAt,
-	}, true, nil
+	}, created, nil
 }
