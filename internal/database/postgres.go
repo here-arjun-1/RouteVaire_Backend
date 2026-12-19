@@ -24,5 +24,6 @@ func Migrate(db *gorm.DB) error {
 		&models.WebhookEndpoint{},
 		&models.Event{},
 		&models.Subscription{},
+		&models.Delivery{},
 	)
 }

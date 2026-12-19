@@ -23,6 +23,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	endpointRepo := repository.NewEndpointRepository(db)
 	subscriptionRepo := repository.NewSubscriptionRepository(db)
 	eventRepo := repository.NewEventRepository(db)
+	deliveryRepo := repository.NewDeliveryRepository(db)
 
 	authService := services.NewAuthService(db, userRepo, tokenRepo, otpRepo, emailQueue, cfg.JWTSecret)
 	orgService := services.NewOrgService(db, orgRepo, membershipRepo)
@@ -30,7 +31,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	apiKeyService := services.NewAPIKeyService(db, appRepo, apiKeyRepo)
 	endpointService := services.NewEndpointService(appRepo, endpointRepo)
 	subscriptionService := services.NewSubscriptionService(appRepo, endpointRepo, subscriptionRepo)
-	eventService := services.NewEventService(eventRepo, subscriptionRepo)
+	eventService := services.NewEventService(db, eventRepo, subscriptionRepo, deliveryRepo)
 
 	authHandler := handlers.NewAuthHandler(authService)
 	orgHandler := handlers.NewOrgHandler(orgService)
