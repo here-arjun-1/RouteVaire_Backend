@@ -12,6 +12,7 @@ type Config struct {
 	SMTPUser      string
 	SMTPPass      string
 	SMTPFrom      string
+	RabbitMQURL   string
 }
 
 func Load() Config {
@@ -24,5 +25,6 @@ func Load() Config {
 		SMTPUser:    os.Getenv("SMTP_USER"),
 		SMTPPass:    os.Getenv("SMTP_PASS"),
 		SMTPFrom:    os.Getenv("SMTP_FROM"),
+		RabbitMQURL: os.Getenv("RABBITMQ_URL"),
 	}
 }
