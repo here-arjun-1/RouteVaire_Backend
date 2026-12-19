@@ -13,7 +13,7 @@ type Subscription struct {
 	EndpointID     uint   `gorm:"not null;index;uniqueIndex:idx_app_endpoint_event_type"`
 	CreatedBy      uint   `gorm:"not null;index"`
 	EventType      string `gorm:"size:100;not null;index;uniqueIndex:idx_app_endpoint_event_type"`
-	RetryEnabled   bool   `gorm:"default:true;not null"`
+	RetryEnabled   bool   `gorm:"not null"`
 	IsActive       bool   `gorm:"default:true;not null"`
 	DisabledAt     *time.Time
 }

@@ -21,11 +21,12 @@ type SubscriptionDetails struct {
 }
 
 type RoutingTarget struct {
-	SubscriptionID string
-	EndpointID     string
-	URL            string
-	Secret         string
-	RetryEnabled   bool
+	SubscriptionID    string
+	WebhookEndpointID uint
+	EndpointID        string
+	URL               string
+	Secret            string
+	RetryEnabled      bool
 }
 
 type SubscriptionRepository struct {
@@ -95,7 +96,7 @@ func (r *SubscriptionRepository) Delete(ctx context.Context, id uint) error {
 func (r *SubscriptionRepository) FindActiveRoutingTargets(ctx context.Context, applicationID uint, eventType string) ([]RoutingTarget, error) {
 	var targets []RoutingTarget
 	err := r.db.WithContext(ctx).Table("subscriptions").
-		Select("subscriptions.subscription_id, webhook_endpoints.endpoint_id, webhook_endpoints.url, webhook_endpoints.secret, subscriptions.retry_enabled").
+		Select("subscriptions.subscription_id, webhook_endpoints.id AS webhook_endpoint_id, webhook_endpoints.endpoint_id, webhook_endpoints.url, webhook_endpoints.secret, subscriptions.retry_enabled").
 		Joins("JOIN webhook_endpoints ON webhook_endpoints.id = subscriptions.endpoint_id").
 		Where("subscriptions.application_id = ? AND subscriptions.event_type = ?", applicationID, eventType).
 		Where("subscriptions.is_active = ? AND webhook_endpoints.is_active = ?", true, true).
