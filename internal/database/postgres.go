@@ -25,5 +25,6 @@ func Migrate(db *gorm.DB) error {
 		&models.Event{},
 		&models.Subscription{},
 		&models.Delivery{},
+		&models.DeliveryAttempt{},
 	)
 }
