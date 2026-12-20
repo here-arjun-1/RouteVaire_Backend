@@ -31,7 +31,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	apiKeyService := services.NewAPIKeyService(db, appRepo, apiKeyRepo)
 	endpointService := services.NewEndpointService(appRepo, endpointRepo)
 	subscriptionService := services.NewSubscriptionService(appRepo, endpointRepo, subscriptionRepo)
-	eventService := services.NewEventService(db, eventRepo, subscriptionRepo, deliveryRepo, publisher)
+	eventService := services.NewEventService(db, eventRepo, subscriptionRepo, deliveryRepo, publisher, cfg.RetryMaxAttempts)
 
 	authHandler := handlers.NewAuthHandler(authService)
 	orgHandler := handlers.NewOrgHandler(orgService)

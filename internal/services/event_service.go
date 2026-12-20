@@ -19,20 +19,25 @@ type DeliveryPublisher interface {
 }
 
 type EventService struct {
-	db            *gorm.DB
-	events        *repository.EventRepository
-	subscriptions *repository.SubscriptionRepository
-	deliveries    *repository.DeliveryRepository
-	publisher     DeliveryPublisher
+	db               *gorm.DB
+	events           *repository.EventRepository
+	subscriptions    *repository.SubscriptionRepository
+	deliveries       *repository.DeliveryRepository
+	publisher        DeliveryPublisher
+	retryMaxAttempts int
 }
 
-func NewEventService(db *gorm.DB, events *repository.EventRepository, subscriptions *repository.SubscriptionRepository, deliveries *repository.DeliveryRepository, publisher DeliveryPublisher) *EventService {
+func NewEventService(db *gorm.DB, events *repository.EventRepository, subscriptions *repository.SubscriptionRepository, deliveries *repository.DeliveryRepository, publisher DeliveryPublisher, retryMaxAttempts int) *EventService {
+	if retryMaxAttempts < 1 {
+		retryMaxAttempts = 1
+	}
 	return &EventService{
-		db:            db,
-		events:        events,
-		subscriptions: subscriptions,
-		deliveries:    deliveries,
-		publisher:     publisher,
+		db:               db,
+		events:           events,
+		subscriptions:    subscriptions,
+		deliveries:       deliveries,
+		publisher:        publisher,
+		retryMaxAttempts: retryMaxAttempts,
 	}
 }
 
@@ -79,11 +84,16 @@ func (s *EventService) Create(ctx context.Context, applicationID uint, req dto.C
 		}
 
 		for _, target := range targets {
+			maxAttempts := 1
+			if target.RetryEnabled {
+				maxAttempts = s.retryMaxAttempts
+			}
 			deliveries = append(deliveries, models.Delivery{
 				EventID:      event.ID,
 				EndpointID:   target.WebhookEndpointID,
 				Status:       "pending",
 				RetryEnabled: target.RetryEnabled,
+				MaxAttempts:  maxAttempts,
 			})
 			routedEndpoints = append(routedEndpoints, target.EndpointID)
 		}
