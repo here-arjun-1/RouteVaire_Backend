@@ -56,7 +56,7 @@ func main() {
 	}()
 	log.Println("rabbitmq connected")
 
-	deliveryWorker := worker.NewDeliveryWorker(repository.NewDeliveryRepository(db), rabbit)
+	deliveryWorker := worker.NewDeliveryWorker(repository.NewDeliveryRepository(db), rabbit, cfg.RetryMaxAttempts, cfg.RetryBaseInterval, cfg.RetryMaxInterval)
 	if err := deliveryWorker.Start(context.Background()); err != nil {
 		log.Fatal("delivery worker failed: ", err)
 	}
