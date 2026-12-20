@@ -133,6 +133,12 @@ func (r *DeliveryRepository) RequeueRetry(ctx context.Context, id uint, nextRetr
 		}).Error
 }
 
+func (r *DeliveryRepository) ListAttemptsByDelivery(ctx context.Context, deliveryID uint) ([]models.DeliveryAttempt, error) {
+	var attempts []models.DeliveryAttempt
+	err := r.db.WithContext(ctx).Where("delivery_id = ?", deliveryID).Order("attempt_number ASC").Find(&attempts).Error
+	return attempts, err
+}
+
 func (r *DeliveryRepository) recordOutcome(ctx context.Context, deliveryID uint, attempt AttemptInput, updates map[string]any) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&models.Delivery{}).
