@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"RouteVaire/internal/queue"
@@ -18,19 +20,30 @@ import (
 	"gorm.io/gorm"
 )
 
-const workerCount = 5
+const (
+	workerCount          = 5
+	retryPollInterval    = 5 * time.Second
+	retryBatchSize       = 50
+	maxResponseBodyBytes = 1024
+)
 
 type DeliveryWorker struct {
-	deliveries *repository.DeliveryRepository
-	rabbit     *queue.RabbitMQ
-	client     *http.Client
+	deliveries   *repository.DeliveryRepository
+	rabbit       *queue.RabbitMQ
+	client       *http.Client
+	maxAttempts  int
+	baseInterval time.Duration
+	maxInterval  time.Duration
 }
 
-func NewDeliveryWorker(deliveries *repository.DeliveryRepository, rabbit *queue.RabbitMQ) *DeliveryWorker {
+func NewDeliveryWorker(deliveries *repository.DeliveryRepository, rabbit *queue.RabbitMQ, maxAttempts int, baseInterval, maxInterval time.Duration) *DeliveryWorker {
 	return &DeliveryWorker{
-		deliveries: deliveries,
-		rabbit:     rabbit,
-		client:     newHTTPClient(),
+		deliveries:   deliveries,
+		rabbit:       rabbit,
+		client:       newHTTPClient(),
+		maxAttempts:  maxAttempts,
+		baseInterval: baseInterval,
+		maxInterval:  maxInterval,
 	}
 }
 
@@ -70,35 +83,97 @@ func (w *DeliveryWorker) Start(ctx context.Context) error {
 			return err
 		}
 	}
+
+	go w.runRetryScheduler(ctx)
 	return nil
+}
+
+func (w *DeliveryWorker) runRetryScheduler(ctx context.Context) {
+	ticker := time.NewTicker(retryPollInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			w.dispatchDueRetries(ctx)
+		}
+	}
+}
+
+func (w *DeliveryWorker) dispatchDueRetries(ctx context.Context) {
+	ids, err := w.deliveries.ClaimDueRetries(ctx, retryBatchSize)
+	if err != nil {
+		log.Println("claim due retries failed: ", err)
+		return
+	}
+	for _, id := range ids {
+		if err := w.rabbit.PublishDelivery(ctx, id); err != nil {
+			log.Println("publish retry delivery failed: ", err)
+			_ = w.deliveries.RequeueRetry(ctx, id, time.Now())
+		}
+	}
 }
 
 func (w *DeliveryWorker) process(ctx context.Context, id uint) error {
 	job, err := w.deliveries.FindPendingJob(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return w.deliveries.MarkFailed(ctx, id, 0, "endpoint not found")
+		return w.deliveries.MarkExhaustedFailure(ctx, id, repository.AttemptInput{
+			AttemptNumber: 1,
+			Status:        "failed",
+			ErrorMessage:  "endpoint not found",
+			AttemptedAt:   time.Now(),
+		})
 	}
 	if err != nil {
 		return err
 	}
+
+	nextAttempt := job.Attempts + 1
 	if !job.IsActive {
-		return w.deliveries.MarkFailed(ctx, id, 0, "endpoint is disabled")
+		return w.deliveries.MarkExhaustedFailure(ctx, id, repository.AttemptInput{
+			AttemptNumber: nextAttempt,
+			Status:        "failed",
+			ErrorMessage:  "endpoint is disabled",
+			AttemptedAt:   time.Now(),
+		})
 	}
 
-	code, err := w.send(ctx, job)
-	if err != nil {
-		return w.deliveries.MarkFailed(ctx, id, code, err.Error())
+	code, body, durationMs, err := w.send(ctx, job)
+	attempt := repository.AttemptInput{
+		AttemptNumber: nextAttempt,
+		Status:        "success",
+		ResponseCode:  code,
+		ResponseBody:  body,
+		DurationMs:    durationMs,
+		AttemptedAt:   time.Now(),
 	}
-	return w.deliveries.MarkDelivered(ctx, id, code)
+	if err == nil {
+		return w.deliveries.RecordSuccess(ctx, id, attempt)
+	}
+
+	attempt.Status = "failed"
+	attempt.ErrorMessage = err.Error()
+
+	maxAttempts := job.MaxAttempts
+	if maxAttempts < 1 {
+		maxAttempts = w.maxAttempts
+	}
+	if job.RetryEnabled && nextAttempt < maxAttempts {
+		return w.deliveries.ScheduleRetry(ctx, id, NextRetryTime(nextAttempt, w.baseInterval, w.maxInterval), attempt)
+	}
+	return w.deliveries.MarkExhaustedFailure(ctx, id, attempt)
 }
 
-func (w *DeliveryWorker) send(ctx context.Context, job *repository.DeliveryJob) (int, error) {
+func (w *DeliveryWorker) send(ctx context.Context, job *repository.DeliveryJob) (int, string, int64, error) {
+	start := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, job.URL, bytes.NewReader(job.Payload))
 	if err != nil {
-		return 0, errors.New("invalid endpoint url")
+		return 0, "", 0, errors.New("invalid endpoint url")
 	}
 
-	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
+	timestamp := strconv.FormatInt(start.Unix(), 10)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-RouteVaire-Event-Id", job.EventID)
 	req.Header.Set("X-RouteVaire-Event-Type", job.EventType)
@@ -106,19 +181,21 @@ func (w *DeliveryWorker) send(ctx context.Context, job *repository.DeliveryJob) 
 	req.Header.Set("X-RouteVaire-Signature", security.SignWebhook(job.Secret, timestamp, job.Payload))
 
 	res, err := w.client.Do(req)
+	durationMs := time.Since(start).Milliseconds()
 	if err != nil {
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
-		return 0, err
+		return 0, "", durationMs, err
 	}
 	defer func() {
 		_ = res.Body.Close()
 	}()
 
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return res.StatusCode, fmt.Errorf("endpoint returned status %d", res.StatusCode)
+		bodyBytes, _ := io.ReadAll(io.LimitReader(res.Body, maxResponseBodyBytes))
+		return res.StatusCode, strings.TrimSpace(string(bodyBytes)), durationMs, fmt.Errorf("endpoint returned status %d", res.StatusCode)
 	}
-	return res.StatusCode, nil
+	return res.StatusCode, "", durationMs, nil
 }
