@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.OTPEmailEnqueuer) *gin.Engine {
+func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.OTPEmailEnqueuer, publisher services.DeliveryPublisher) *gin.Engine {
 	userRepo := repository.NewUserRepository(db)
 	tokenRepo := repository.NewTokenRepository(db)
 	otpRepo := repository.NewOTPRepository(rdb)
@@ -31,7 +31,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	apiKeyService := services.NewAPIKeyService(db, appRepo, apiKeyRepo)
 	endpointService := services.NewEndpointService(appRepo, endpointRepo)
 	subscriptionService := services.NewSubscriptionService(appRepo, endpointRepo, subscriptionRepo)
-	eventService := services.NewEventService(db, eventRepo, subscriptionRepo, deliveryRepo)
+	eventService := services.NewEventService(db, eventRepo, subscriptionRepo, deliveryRepo, publisher)
 
 	authHandler := handlers.NewAuthHandler(authService)
 	orgHandler := handlers.NewOrgHandler(orgService)

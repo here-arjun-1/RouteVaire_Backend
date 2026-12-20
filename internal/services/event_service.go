@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"log"
 	"unicode/utf8"
 
 	"RouteVaire/internal/dto"
@@ -13,19 +14,25 @@ import (
 	"gorm.io/gorm"
 )
 
+type DeliveryPublisher interface {
+	PublishDelivery(ctx context.Context, deliveryID uint) error
+}
+
 type EventService struct {
 	db            *gorm.DB
 	events        *repository.EventRepository
 	subscriptions *repository.SubscriptionRepository
 	deliveries    *repository.DeliveryRepository
+	publisher     DeliveryPublisher
 }
 
-func NewEventService(db *gorm.DB, events *repository.EventRepository, subscriptions *repository.SubscriptionRepository, deliveries *repository.DeliveryRepository) *EventService {
+func NewEventService(db *gorm.DB, events *repository.EventRepository, subscriptions *repository.SubscriptionRepository, deliveries *repository.DeliveryRepository, publisher DeliveryPublisher) *EventService {
 	return &EventService{
 		db:            db,
 		events:        events,
 		subscriptions: subscriptions,
 		deliveries:    deliveries,
+		publisher:     publisher,
 	}
 }
 
@@ -58,6 +65,7 @@ func (s *EventService) Create(ctx context.Context, applicationID uint, req dto.C
 		Status:         status,
 	}
 	routedEndpoints := make([]string, 0, len(targets))
+	deliveries := make([]models.Delivery, 0, len(targets))
 	created := false
 
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -70,7 +78,6 @@ func (s *EventService) Create(ctx context.Context, applicationID uint, req dto.C
 			return nil
 		}
 
-		deliveries := make([]models.Delivery, 0, len(targets))
 		for _, target := range targets {
 			deliveries = append(deliveries, models.Delivery{
 				EventID:      event.ID,
@@ -86,7 +93,13 @@ func (s *EventService) Create(ctx context.Context, applicationID uint, req dto.C
 		return nil, false, err
 	}
 
-	if !created {
+	if created {
+		for _, delivery := range deliveries {
+			if err := s.publisher.PublishDelivery(ctx, delivery.ID); err != nil {
+				log.Println("publish delivery failed: ", err)
+			}
+		}
+	} else {
 		event, err = s.events.FindByIdempotencyKey(ctx, applicationID, req.IdempotencyKey)
 		if err != nil {
 			return nil, false, err

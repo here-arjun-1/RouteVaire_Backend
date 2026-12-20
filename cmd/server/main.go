@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 
 	"RouteVaire/internal/app"
@@ -8,6 +9,8 @@ import (
 	"RouteVaire/internal/database"
 	"RouteVaire/internal/mailer"
 	"RouteVaire/internal/queue"
+	"RouteVaire/internal/repository"
+	"RouteVaire/internal/worker"
 )
 
 func main() {
@@ -44,7 +47,21 @@ func main() {
 	}
 	defer emailWorker.Shutdown()
 
-	r := app.New(cfg, db, rdb, emailClient)
+	rabbit, err := queue.NewRabbitMQ(cfg.RabbitMQURL)
+	if err != nil {
+		log.Fatal("rabbitmq connection failed: ", err)
+	}
+	defer func() {
+		_ = rabbit.Close()
+	}()
+	log.Println("rabbitmq connected")
+
+	deliveryWorker := worker.NewDeliveryWorker(repository.NewDeliveryRepository(db), rabbit)
+	if err := deliveryWorker.Start(context.Background()); err != nil {
+		log.Fatal("delivery worker failed: ", err)
+	}
+
+	r := app.New(cfg, db, rdb, emailClient, rabbit)
 
 	if err := r.Run(":8080"); err != nil {
 		log.Fatal("server failed: ", err)
