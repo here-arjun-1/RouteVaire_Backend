@@ -7,12 +7,14 @@ import (
 	"RouteVaire/internal/validation"
 
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/redis/go-redis/v9"
 )
 
 func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, endpointHandler *handlers.EndpointHandler, subscriptionHandler *handlers.SubscriptionHandler, eventHandler *handlers.EventHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository, apiKeyRepo *repository.APIKeyRepository) {
 	validation.MustRegister()
 	r.GET("/health", handlers.Health)
+	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 
 	auth := r.Group("/api/v1/auth", middleware.AuthRateLimit(rdb))
 	auth.POST("/register", authHandler.Register)

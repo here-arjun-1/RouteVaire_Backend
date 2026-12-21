@@ -3,6 +3,7 @@ package app
 import (
 	"RouteVaire/internal/config"
 	"RouteVaire/internal/handlers"
+	"RouteVaire/internal/middleware"
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/routes"
 	"RouteVaire/internal/services"
@@ -42,6 +43,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	eventHandler := handlers.NewEventHandler(eventService)
 
 	r := gin.Default()
+	r.Use(middleware.Metrics())
 	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, subscriptionHandler, eventHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
 	return r
 }
