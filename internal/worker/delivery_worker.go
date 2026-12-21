@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"RouteVaire/internal/metrics"
 	"RouteVaire/internal/queue"
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/security"
@@ -141,6 +142,12 @@ func (w *DeliveryWorker) process(ctx context.Context, id uint) error {
 	}
 
 	code, body, durationMs, err := w.send(ctx, job)
+	metrics.WebhookDeliveryDuration.Observe(float64(durationMs) / 1000)
+	if err == nil {
+		metrics.WebhookDeliveriesTotal.WithLabelValues("success").Inc()
+	} else {
+		metrics.WebhookDeliveriesTotal.WithLabelValues("failed").Inc()
+	}
 	attempt := repository.AttemptInput{
 		AttemptNumber: nextAttempt,
 		Status:        "success",
