@@ -27,3 +27,9 @@ var (
 	ErrSubscriptionExists   = errors.New("subscription already exists for this endpoint and event type")
 	ErrSubscriptionNotFound = errors.New("subscription not found")
 )
+
+var (
+	ErrDLQNotFound         = errors.New("dead letter entry not found")
+	ErrDLQAlreadyRecovered = errors.New("dead letter entry already recovered or requeued")
+	ErrEndpointInactive    = errors.New("webhook endpoint is disabled")
+)

@@ -63,10 +63,15 @@ func (w *DeliveryWorker) Start(ctx context.Context) error {
 					_ = job.Nack(false, false)
 					continue
 				}
-				if err := w.process(ctx, uint(id)); err != nil {
+				deadLettered, err := w.process(ctx, uint(id))
+				if err != nil {
 					log.Println("delivery job failed: ", err)
 					time.Sleep(time.Second)
 					_ = job.Nack(false, true)
+					continue
+				}
+				if deadLettered {
+					_ = job.Nack(false, false)
 					continue
 				}
 				_ = job.Ack(false)
@@ -117,23 +122,26 @@ func (w *DeliveryWorker) dispatchDueRetries(ctx context.Context) {
 	}
 }
 
-func (w *DeliveryWorker) process(ctx context.Context, id uint) error {
+func (w *DeliveryWorker) process(ctx context.Context, id uint) (bool, error) {
 	job, err := w.deliveries.FindPendingJob(ctx, id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return w.deliveries.MarkExhaustedFailure(ctx, id, repository.AttemptInput{
-			AttemptNumber: 1,
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	nextAttempt := job.Attempts + 1
+	if !job.EndpointExists {
+		return w.moveToDLQ(ctx, id, job, repository.AttemptInput{
+			AttemptNumber: nextAttempt,
 			Status:        "failed",
 			ErrorMessage:  "endpoint not found",
 			AttemptedAt:   time.Now(),
 		})
 	}
-	if err != nil {
-		return err
-	}
-
-	nextAttempt := job.Attempts + 1
 	if !job.IsActive {
-		return w.deliveries.MarkExhaustedFailure(ctx, id, repository.AttemptInput{
+		return w.moveToDLQ(ctx, id, job, repository.AttemptInput{
 			AttemptNumber: nextAttempt,
 			Status:        "failed",
 			ErrorMessage:  "endpoint is disabled",
@@ -157,7 +165,7 @@ func (w *DeliveryWorker) process(ctx context.Context, id uint) error {
 		AttemptedAt:   time.Now(),
 	}
 	if err == nil {
-		return w.deliveries.RecordSuccess(ctx, id, attempt)
+		return false, w.deliveries.RecordSuccess(ctx, id, attempt)
 	}
 
 	attempt.Status = "failed"
@@ -168,9 +176,21 @@ func (w *DeliveryWorker) process(ctx context.Context, id uint) error {
 		maxAttempts = w.maxAttempts
 	}
 	if job.RetryEnabled && nextAttempt < maxAttempts {
-		return w.deliveries.ScheduleRetry(ctx, id, NextRetryTime(nextAttempt, w.baseInterval, w.maxInterval), attempt)
+		return false, w.deliveries.ScheduleRetry(ctx, id, NextRetryTime(nextAttempt, w.baseInterval, w.maxInterval), attempt)
 	}
-	return w.deliveries.MarkExhaustedFailure(ctx, id, attempt)
+	return w.moveToDLQ(ctx, id, job, attempt)
+}
+
+func (w *DeliveryWorker) moveToDLQ(ctx context.Context, id uint, job *repository.DeliveryJob, attempt repository.AttemptInput) (bool, error) {
+	dlqID, err := security.GenerateDLQID()
+	if err != nil {
+		return false, err
+	}
+	if err := w.deliveries.MoveToDLQ(ctx, id, attempt, dlqID, job.ApplicationID, job.EventRowID, job.EndpointID); err != nil {
+		return false, err
+	}
+	metrics.WebhookDeliveriesTotal.WithLabelValues("dlq").Inc()
+	return true, nil
 }
 
 func (w *DeliveryWorker) send(ctx context.Context, job *repository.DeliveryJob) (int, string, int64, error) {

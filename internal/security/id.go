@@ -32,3 +32,7 @@ func GenerateEventID() (string, error) {
 func GenerateSubscriptionID() (string, error) {
 	return GeneratePrefixedID("sub_", 12)
 }
+
+func GenerateDLQID() (string, error) {
+	return GeneratePrefixedID("dlq_", 12)
+}
