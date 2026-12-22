@@ -7,7 +7,11 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-const deliveryQueue = "webhook_deliveries"
+const (
+	deliveryQueue = "webhook_deliveries"
+	deliveryDLX   = "webhook_dlx"
+	deliveryDLQ   = "webhook_deliveries_dlq"
+)
 
 type RabbitMQ struct {
 	conn *amqp.Connection
@@ -26,7 +30,26 @@ func NewRabbitMQ(url string) (*RabbitMQ, error) {
 		return nil, err
 	}
 
-	if _, err := ch.QueueDeclare(deliveryQueue, true, false, false, false, nil); err != nil {
+	if err := ch.ExchangeDeclare(deliveryDLX, "direct", true, false, false, false, nil); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+
+	if _, err := ch.QueueDeclare(deliveryDLQ, true, false, false, false, nil); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+
+	if err := ch.QueueBind(deliveryDLQ, deliveryQueue, deliveryDLX, false, nil); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+
+	args := amqp.Table{
+		"x-dead-letter-exchange":    deliveryDLX,
+		"x-dead-letter-routing-key": deliveryQueue,
+	}
+	if _, err := ch.QueueDeclare(deliveryQueue, true, false, false, false, args); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
