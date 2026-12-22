@@ -25,6 +25,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	subscriptionRepo := repository.NewSubscriptionRepository(db)
 	eventRepo := repository.NewEventRepository(db)
 	deliveryRepo := repository.NewDeliveryRepository(db)
+	dlqRepo := repository.NewDLQRepository(db)
 
 	authService := services.NewAuthService(db, userRepo, tokenRepo, otpRepo, emailQueue, cfg.JWTSecret)
 	orgService := services.NewOrgService(db, orgRepo, membershipRepo)
@@ -33,6 +34,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	endpointService := services.NewEndpointService(appRepo, endpointRepo)
 	subscriptionService := services.NewSubscriptionService(appRepo, endpointRepo, subscriptionRepo)
 	eventService := services.NewEventService(db, eventRepo, subscriptionRepo, deliveryRepo, publisher, cfg.RetryMaxAttempts)
+	dlqService := services.NewDLQService(appRepo, dlqRepo, deliveryRepo, publisher)
 
 	authHandler := handlers.NewAuthHandler(authService)
 	orgHandler := handlers.NewOrgHandler(orgService)
@@ -41,9 +43,10 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	endpointHandler := handlers.NewEndpointHandler(endpointService)
 	subscriptionHandler := handlers.NewSubscriptionHandler(subscriptionService)
 	eventHandler := handlers.NewEventHandler(eventService)
+	dlqHandler := handlers.NewDLQHandler(dlqService)
 
 	r := gin.Default()
 	r.Use(middleware.Metrics())
-	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, subscriptionHandler, eventHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
+	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, subscriptionHandler, eventHandler, dlqHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
 	return r
 }
