@@ -12,6 +12,7 @@ import (
 )
 
 const TypeSendOTP = "email:send_otp"
+const TypeSendInvite = "email:send_invite"
 
 type SendOTPPayload struct {
 	Email string `json:"email"`
@@ -77,6 +78,7 @@ func NewEmailWorker(redisAddr, redisPassword string, m *mailer.Mailer) *EmailWor
 		mailer: m,
 	}
 	w.mux.HandleFunc(TypeSendOTP, w.handleSendOTP)
+	w.mux.HandleFunc(TypeSendInvite, w.handleSendInvite)
 	return w
 }
 
@@ -94,4 +96,40 @@ func (w *EmailWorker) handleSendOTP(_ context.Context, t *asynq.Task) error {
 		return fmt.Errorf("%w: %w", asynq.SkipRetry, err)
 	}
 	return w.mailer.SendOTP(payload.Email, payload.OTP)
+}
+
+type SendInvitePayload struct {
+	Email   string `json:"email"`
+	OrgName string `json:"org_name"`
+	Role    string `json:"role"`
+	Code    string `json:"code"`
+}
+
+func (c *EmailClient) EnqueueSendInvite(ctx context.Context, email, orgName, role, code string) error {
+	payload, err := json.Marshal(SendInvitePayload{
+		Email:   email,
+		OrgName: orgName,
+		Role:    role,
+		Code:    code,
+	})
+	if err != nil {
+		return err
+	}
+
+	task := asynq.NewTask(
+		TypeSendInvite,
+		payload,
+		asynq.MaxRetry(5),
+		asynq.Timeout(30*time.Second),
+	)
+	_, err = c.client.EnqueueContext(ctx, task)
+	return err
+}
+
+func (w *EmailWorker) handleSendInvite(_ context.Context, t *asynq.Task) error {
+	var payload SendInvitePayload
+	if err := json.Unmarshal(t.Payload(), &payload); err != nil {
+		return fmt.Errorf("%w: %w", asynq.SkipRetry, err)
+	}
+	return w.mailer.SendInvite(payload.Email, payload.OrgName, payload.Role, payload.Code)
 }
