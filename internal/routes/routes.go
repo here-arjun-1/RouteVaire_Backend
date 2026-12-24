@@ -11,7 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, endpointHandler *handlers.EndpointHandler, subscriptionHandler *handlers.SubscriptionHandler, eventHandler *handlers.EventHandler, dlqHandler *handlers.DLQHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository, apiKeyRepo *repository.APIKeyRepository) {
+func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handlers.OrgHandler, appHandler *handlers.AppHandler, apiKeyHandler *handlers.APIKeyHandler, endpointHandler *handlers.EndpointHandler, subscriptionHandler *handlers.SubscriptionHandler, eventHandler *handlers.EventHandler, dlqHandler *handlers.DLQHandler, inviteHandler *handlers.InviteHandler, jwtSecret string, rdb *redis.Client, userRepo *repository.UserRepository, membershipRepo *repository.MembershipRepository, apiKeyRepo *repository.APIKeyRepository) {
 	validation.MustRegister()
 	r.GET("/health", handlers.Health)
 	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
@@ -52,6 +52,11 @@ func Setup(r *gin.Engine, authHandler *handlers.AuthHandler, orgHandler *handler
 	protected.GET("/orgs/:id/apps/:appId/dlq", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), dlqHandler.List)
 	protected.GET("/orgs/:id/apps/:appId/dlq/:dlqId", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), dlqHandler.Get)
 	protected.POST("/orgs/:id/apps/:appId/dlq/:dlqId/retry", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer"), dlqHandler.Retry)
+
+	protected.POST("/orgs/:id/invites", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), inviteHandler.Create)
+	protected.GET("/orgs/:id/invites", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), inviteHandler.List)
+	protected.DELETE("/orgs/:id/invites/:inviteId", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), inviteHandler.Revoke)
+	protected.POST("/invites/accept", inviteHandler.Accept)
 
 	protected.GET("/orgs/:id/members", middleware.RequireOrgRole(membershipRepo, "owner", "admin", "developer", "viewer"), orgHandler.ListMembers)
 	protected.PATCH("/orgs/:id/members/:userId", middleware.RequireOrgRole(membershipRepo, "owner", "admin"), orgHandler.UpdateMemberRole)

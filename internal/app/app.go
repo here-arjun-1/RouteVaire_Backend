@@ -4,6 +4,7 @@ import (
 	"RouteVaire/internal/config"
 	"RouteVaire/internal/handlers"
 	"RouteVaire/internal/middleware"
+	"RouteVaire/internal/queue"
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/routes"
 	"RouteVaire/internal/services"
@@ -13,7 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.OTPEmailEnqueuer, publisher services.DeliveryPublisher) *gin.Engine {
+func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue *queue.EmailClient, publisher services.DeliveryPublisher) *gin.Engine {
 	userRepo := repository.NewUserRepository(db)
 	tokenRepo := repository.NewTokenRepository(db)
 	otpRepo := repository.NewOTPRepository(rdb)
@@ -26,6 +27,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	eventRepo := repository.NewEventRepository(db)
 	deliveryRepo := repository.NewDeliveryRepository(db)
 	dlqRepo := repository.NewDLQRepository(db)
+	inviteRepo := repository.NewInviteRepository(db)
 
 	authService := services.NewAuthService(db, userRepo, tokenRepo, otpRepo, emailQueue, cfg.JWTSecret)
 	orgService := services.NewOrgService(db, orgRepo, membershipRepo)
@@ -35,6 +37,7 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	subscriptionService := services.NewSubscriptionService(appRepo, endpointRepo, subscriptionRepo)
 	eventService := services.NewEventService(db, eventRepo, subscriptionRepo, deliveryRepo, publisher, cfg.RetryMaxAttempts)
 	dlqService := services.NewDLQService(appRepo, dlqRepo, deliveryRepo, publisher)
+	inviteService := services.NewInviteService(db, inviteRepo, orgRepo, userRepo, membershipRepo, emailQueue)
 
 	authHandler := handlers.NewAuthHandler(authService)
 	orgHandler := handlers.NewOrgHandler(orgService)
@@ -44,9 +47,10 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue services.
 	subscriptionHandler := handlers.NewSubscriptionHandler(subscriptionService)
 	eventHandler := handlers.NewEventHandler(eventService)
 	dlqHandler := handlers.NewDLQHandler(dlqService)
+	inviteHandler := handlers.NewInviteHandler(inviteService)
 
 	r := gin.Default()
 	r.Use(middleware.Metrics())
-	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, subscriptionHandler, eventHandler, dlqHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
+	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, subscriptionHandler, eventHandler, dlqHandler, inviteHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
 	return r
 }
