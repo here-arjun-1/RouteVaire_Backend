@@ -14,5 +14,6 @@ type OrgInvite struct {
 	Role           string
 	CreatedBy      uint      `gorm:"not null"`
 	ExpiresAt      time.Time `gorm:"not null"`
-	Revoked        bool      `gorm:"default:false"`
+	AcceptedAt     *time.Time
+	Revoked        bool `gorm:"default:false"`
 }
