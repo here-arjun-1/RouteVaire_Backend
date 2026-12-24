@@ -33,3 +33,9 @@ var (
 	ErrDLQAlreadyRecovered = errors.New("dead letter entry already recovered or requeued")
 	ErrEndpointInactive    = errors.New("webhook endpoint is disabled")
 )
+
+var (
+	ErrInviteNotFound = errors.New("invite not found")
+	ErrInvalidInvite  = errors.New("invalid or expired invite")
+	ErrAlreadyMember  = errors.New("user is already a member of this organization")
+)
