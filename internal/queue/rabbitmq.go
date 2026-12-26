@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	deliveryQueue = "webhook_deliveries"
+	deliveryQueue = "webhook_deliveries_v2"
 	deliveryDLX   = "webhook_dlx"
 	deliveryDLQ   = "webhook_deliveries_dlq"
 )
