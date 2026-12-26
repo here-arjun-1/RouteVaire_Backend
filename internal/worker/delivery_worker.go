@@ -18,6 +18,9 @@ import (
 	"RouteVaire/internal/repository"
 	"RouteVaire/internal/security"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"gorm.io/gorm"
 )
 
@@ -63,7 +66,9 @@ func (w *DeliveryWorker) Start(ctx context.Context) error {
 					_ = job.Nack(false, false)
 					continue
 				}
-				deadLettered, err := w.process(ctx, uint(id))
+				jobCtx, span := otel.Tracer("worker").Start(queue.ExtractTrace(ctx, job.Headers), "process delivery")
+				deadLettered, err := w.process(jobCtx, uint(id))
+				span.End()
 				if err != nil {
 					log.Println("delivery job failed: ", err)
 					time.Sleep(time.Second)
@@ -194,6 +199,14 @@ func (w *DeliveryWorker) moveToDLQ(ctx context.Context, id uint, job *repository
 }
 
 func (w *DeliveryWorker) send(ctx context.Context, job *repository.DeliveryJob) (int, string, int64, error) {
+	ctx, span := otel.Tracer("worker").Start(ctx, "send webhook")
+	defer span.End()
+	span.SetAttributes(
+		attribute.String("event.id", job.EventID),
+		attribute.String("event.type", job.EventType),
+		attribute.Int("attempt", job.Attempts+1),
+	)
+
 	start := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, job.URL, bytes.NewReader(job.Payload))
 	if err != nil {
@@ -214,13 +227,16 @@ func (w *DeliveryWorker) send(ctx context.Context, job *repository.DeliveryJob) 
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
 		}
+		span.SetStatus(codes.Error, err.Error())
 		return 0, "", durationMs, err
 	}
 	defer func() {
 		_ = res.Body.Close()
 	}()
 
+	span.SetAttributes(attribute.Int("http.response.status_code", res.StatusCode))
 	if res.StatusCode < 200 || res.StatusCode > 299 {
+		span.SetStatus(codes.Error, "endpoint returned an error status")
 		bodyBytes, _ := io.ReadAll(io.LimitReader(res.Body, maxResponseBodyBytes))
 		return res.StatusCode, strings.TrimSpace(string(bodyBytes)), durationMs, fmt.Errorf("endpoint returned status %d", res.StatusCode)
 	}
