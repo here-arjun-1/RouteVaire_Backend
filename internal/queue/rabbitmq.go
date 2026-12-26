@@ -5,6 +5,8 @@ import (
 	"strconv"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 const (
@@ -57,11 +59,29 @@ func NewRabbitMQ(url string) (*RabbitMQ, error) {
 }
 
 func (r *RabbitMQ) PublishDelivery(ctx context.Context, deliveryID uint) error {
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	headers := amqp.Table{}
+	for key, value := range carrier {
+		headers[key] = value
+	}
+
 	return r.ch.PublishWithContext(ctx, "", deliveryQueue, false, false, amqp.Publishing{
+		Headers:      headers,
 		ContentType:  "text/plain",
 		DeliveryMode: amqp.Persistent,
 		Body:         []byte(strconv.FormatUint(uint64(deliveryID), 10)),
 	})
+}
+
+func ExtractTrace(ctx context.Context, headers amqp.Table) context.Context {
+	carrier := propagation.MapCarrier{}
+	for key, value := range headers {
+		if text, ok := value.(string); ok {
+			carrier[key] = text
+		}
+	}
+	return otel.GetTextMapPropagator().Extract(ctx, carrier)
 }
 
 func (r *RabbitMQ) ConsumeDeliveries(prefetch int) (<-chan amqp.Delivery, error) {

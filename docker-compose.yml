@@ -42,6 +42,9 @@ services:
     image: routevaire-backend:latest
     build: .
     env_file: .env
+    environment:
+      - OTEL_SERVICE_NAME=routevaire-backend
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -55,6 +58,12 @@ services:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
       interval: 5s
       retries: 10
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    ports:
+      - "127.0.0.1:16686:16686"
     restart: unless-stopped
 
   prometheus:

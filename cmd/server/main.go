@@ -10,6 +10,7 @@ import (
 	"RouteVaire/internal/mailer"
 	"RouteVaire/internal/queue"
 	"RouteVaire/internal/repository"
+	"RouteVaire/internal/tracing"
 	"RouteVaire/internal/worker"
 )
 
@@ -18,6 +19,14 @@ func main() {
 	if cfg.JWTSecret == "" {
 		log.Fatal("JWT_SECRET is required")
 	}
+
+	tracer, err := tracing.Init(context.Background())
+	if err != nil {
+		log.Fatal("tracing failed: ", err)
+	}
+	defer func() {
+		_ = tracer.Shutdown(context.Background())
+	}()
 
 	db, err := database.Connect(cfg.DatabaseURL)
 	if err != nil {

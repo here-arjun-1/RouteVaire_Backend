@@ -1,6 +1,8 @@
 package app
 
 import (
+	"net/http"
+
 	"RouteVaire/internal/config"
 	"RouteVaire/internal/handlers"
 	"RouteVaire/internal/middleware"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 	"gorm.io/gorm"
 )
 
@@ -50,6 +53,9 @@ func New(cfg config.Config, db *gorm.DB, rdb *redis.Client, emailQueue *queue.Em
 	inviteHandler := handlers.NewInviteHandler(inviteService)
 
 	r := gin.Default()
+	r.Use(otelgin.Middleware("routevaire-backend", otelgin.WithFilter(func(req *http.Request) bool {
+		return req.URL.Path != "/health" && req.URL.Path != "/metrics"
+	})))
 	r.Use(middleware.Metrics())
 	routes.Setup(r, authHandler, orgHandler, appHandler, apiKeyHandler, endpointHandler, subscriptionHandler, eventHandler, dlqHandler, inviteHandler, cfg.JWTSecret, rdb, userRepo, membershipRepo, apiKeyRepo)
 	return r
